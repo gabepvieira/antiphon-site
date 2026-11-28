@@ -1,0 +1,945 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
+<title>antiphon · a room that teaches you piano</title>
+<meta name="description" content="antiphon is a room in the terminal that teaches you piano on a real piano. a short walk through it: the way in, the beginning, the drill, a wrong note, the ring, the silence, rogue and the goodnight.">
+<meta name="color-scheme" content="dark">
+<meta name="theme-color" content="#0D0E15">
+<meta name="robots" content="noindex, nofollow">
+<link rel="canonical" href="https://antiphon.art/">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<link rel="apple-touch-icon" href="assets/icon-180.png">
+<link rel="preload" href="assets/fonts/BerkeleyMono-Regular.woff2" as="font" type="font/woff2" crossorigin>
+<link rel="preload" href="assets/fonts/BerkeleyMono-Bold.woff2" as="font" type="font/woff2" crossorigin>
+
+<meta property="og:type" content="website">
+<meta property="og:url" content="https://antiphon.art/">
+<meta property="og:site_name" content="antiphon">
+<meta property="og:title" content="antiphon · a room that teaches you piano">
+<meta property="og:description" content="a room in the terminal that teaches you piano on a real piano. walk through it in eight screens.">
+<meta property="og:image" content="https://antiphon.art/assets/og.png">
+<meta property="og:image:width" content="1200">
+<meta property="og:image:height" content="630">
+<meta property="og:image:alt" content="a dark room with a dotted line across the middle above a piano keyboard">
+<meta name="twitter:card" content="summary_large_image">
+<meta name="twitter:title" content="antiphon · a room that teaches you piano">
+<meta name="twitter:description" content="a room in the terminal that teaches you piano on a real piano. walk through it in eight screens.">
+<meta name="twitter:image" content="https://antiphon.art/assets/og.png">
+<style>
+/* the face: Berkeley Mono, upright, served exactly as its web license ships it.
+   the voice in the bold, heavy and tight; everything else in the regular */
+@font-face{font-family:"Berkeley Mono";src:url("assets/fonts/BerkeleyMono-Regular.woff2") format("woff2");font-weight:400;font-style:normal;font-display:swap}
+@font-face{font-family:"Berkeley Mono";src:url("assets/fonts/BerkeleyMono-Bold.woff2") format("woff2");font-weight:700;font-style:normal;font-display:swap}
+:root{--mono:"Berkeley Mono"}
+/* The room's ladder: six roles, hue from the record. Defaults are the hallway;
+   the script swaps in aisatsana's ladder inside the song. */
+:root{--field:#0D0E15;--ghost:#232631;--dim:#454856;--voice:#9193A2;--ink:#D8D9E0;--accent:#D8D9E0;
+  color-scheme:dark;
+  --t0:clamp(12px,.3vw + 7px,15.5px);
+  --t1:clamp(13px,.46vw + 8.2px,21px);
+  --pl:max(16px,env(safe-area-inset-left,0px));--pr:max(16px,env(safe-area-inset-right,0px));
+  --pt:max(14px,env(safe-area-inset-top,0px));--pb:max(10px,env(safe-area-inset-bottom,0px));
+  --quiet:color-mix(in srgb,var(--voice) 78%,var(--field))}
+*{box-sizing:border-box}
+html{scroll-snap-type:y mandatory;background:var(--field);-webkit-text-size-adjust:100%;text-size-adjust:100%}
+body{margin:0;background:var(--field);color:var(--voice);
+  font:400 var(--t1)/1.55 var(--mono),ui-monospace,"SF Mono",Menlo,Consolas,monospace;
+  -webkit-font-smoothing:antialiased;-moz-osx-font-smoothing:grayscale}
+button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cursor:pointer;
+  -webkit-tap-highlight-color:transparent}
+:focus-visible{outline:1px solid var(--ink);outline-offset:3px}
+.vh{position:absolute!important;width:1px;height:1px;margin:-1px;padding:0;overflow:hidden;
+  clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
+
+/* the walk: one room pinned in place; each scroll step lands on one idea and the room redraws */
+.walk{position:relative;height:calc(8 * 100vh);height:calc(8 * 100svh)}
+.snaps{position:absolute;inset:0;pointer-events:none}
+.snap{height:100vh;height:100svh;scroll-snap-align:start;scroll-snap-stop:always}
+.stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:var(--field);
+  display:grid;grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto minmax(0,1fr) auto auto auto;
+  padding:var(--pt) var(--pr) var(--pb) var(--pl)}
+#dots{position:absolute;left:0;top:0;width:100%;height:100%;pointer-events:none}
+.stage>:not(canvas){position:relative}
+.top{grid-row:1}.head{grid-row:2}.wavez{grid-row:3}.legend{grid-row:4}.kb{grid-row:5}.foot{grid-row:6}
+
+/* topline: the room's label, small */
+.top{display:flex;justify-content:space-between;align-items:center;font-size:var(--t0);
+  color:var(--quiet);letter-spacing:.04em;min-height:28px}
+.top a{color:inherit;text-decoration:none;padding:8px 0}
+#snd{color:var(--voice);padding:10px 0 10px 18px}
+
+/* the head: the room's corner (verse and response) at the left, the page's words at the right */
+.head{display:flex;justify-content:space-between;align-items:flex-start;gap:24px;
+  margin-top:clamp(10px,2.4vh,34px)}
+.corner{flex:none;min-width:0}
+.corner svg{display:block;overflow:visible}
+.corner text{font-family:var(--mono),ui-monospace,monospace}
+.say{flex:0 1 40ch;max-width:40ch;min-width:0}
+.say h2{margin:0;font-size:var(--t1);font-weight:400;color:var(--ink);letter-spacing:.04em}
+.say h2 span{color:var(--dim);font-weight:400;margin-right:.7em}
+.say h2 b{font-weight:inherit}
+.say p{margin:.4em 0 0;color:var(--voice)}
+@media (max-width:760px){
+  .head{flex-direction:column;gap:clamp(8px,1.8vh,18px)}
+  .say{order:-1;max-width:none;flex:none}
+}
+
+/* the wave: the room's centre line, drawn on the canvas; its words sit on it */
+.wavez{min-height:0}
+.voice,.big{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);margin:0;text-align:center;
+  pointer-events:none;transition:opacity .26s ease}
+.voice,.big{font-family:var(--mono),ui-monospace,"SF Mono",Menlo,monospace;font-weight:700;font-style:normal;letter-spacing:-.03em}
+.voice{font-size:clamp(min(17px,5vw),min(1.25vw,2.3vh) + 5px,40px);color:var(--voice);line-height:1.3}
+.big{font-size:clamp(40px,min(3.4vw,6vh),120px);color:var(--ghost);line-height:1;opacity:0}
+
+/* the keyboard: every key a real button; black keys solid, white keys a floor and a hairline */
+.kb{margin:0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl));user-select:none;-webkit-user-select:none;
+  -webkit-touch-callout:none;touch-action:manipulation}
+.zones{position:relative;margin:0 auto;height:var(--zoneH,1.6em);font-size:var(--t0);color:var(--quiet)}
+.zl{position:absolute;bottom:.25em;transform:translateX(-50%);white-space:nowrap;letter-spacing:.03em}
+.keys{position:relative;margin:0 auto}
+.zh{position:absolute;top:calc(-1 * var(--zoneH,1.6em));bottom:var(--nameH);width:1px;background:var(--dim);
+  opacity:.55;z-index:4;pointer-events:none}
+.k{position:absolute;top:0;padding:0;border:0;background:none;outline-offset:-2px}
+.k.b{z-index:2;background:var(--ghost);height:var(--blackH)}
+.k.b.play{background:var(--pc)} .k.b.mac{background:var(--voice)}
+.k.w{z-index:1;height:var(--totalH)}
+.k.w>i{position:absolute;background:var(--ghost);display:block}
+.k.w .sr{right:0;width:var(--hair);top:var(--srTop);bottom:var(--nameH)}
+.k.w .sl{left:0;width:var(--hair);top:var(--slTop);bottom:var(--nameH);display:none}
+.k.w .fl{left:24%;right:0;height:var(--hair);bottom:var(--nameH)}
+.k.w.mac .sl{display:block}
+.k.w.mac .sr{top:var(--srTopLit)}
+.k.w.mac>i{background:var(--voice);--hair:var(--hairLit)}
+/* the key to play, filled in the hand's colour; the other hand's key in the second colour */
+.k.w>.pf{left:2px;right:2px;top:calc(var(--blackH) + var(--bnameH));bottom:calc(var(--nameH) + 1px);display:none;
+  background:color-mix(in srgb,var(--pc) 22%,transparent);border:var(--hairLit) solid var(--pc);border-top-width:0}
+.k.w.play>.pf{display:block}
+.k.play{--pc:var(--accent)} .k.other{--pc:var(--voice)} .k.door.play{--pc:var(--dc)}
+.k.w.other>.pf{display:block}
+.k .nm{position:absolute;left:0;right:0;bottom:0;height:var(--nameH);display:flex;align-items:center;
+  justify-content:center;font-size:var(--fsW);color:var(--nameTone);font-style:normal;pointer-events:none}
+.k .nm.c{color:var(--voice)}
+.keys{--nameTone:var(--quiet)} .keys.full{--nameTone:color-mix(in srgb,var(--voice) 52%,var(--field))}
+.k.play .nm,.k.other .nm{color:var(--pc)} .k.mac .nm{color:var(--voice)} .k.door .nm{color:var(--dc)}
+.k.press .nm{color:var(--accent)}
+.dot{position:absolute;width:var(--dotS);height:var(--dotS);border-radius:50%;background:var(--accent);
+  top:var(--dotTop);left:50%;margin-left:calc(var(--dotS) / -2);display:none;pointer-events:none}
+.press>.dot,.bn.press>.dot{display:block}
+.bnames{position:absolute;left:0;right:0;top:0;pointer-events:none;z-index:3}
+.bn{position:absolute;top:calc(var(--blackH) + .2em);transform:translateX(-50%);font-size:var(--fsB);
+  color:var(--nameTone);line-height:1.2}
+.bn.play{color:var(--accent)} .bn.mac{color:var(--voice)} .bn.press{color:var(--accent)}
+.bn.hide{visibility:hidden} .bn b{font-weight:inherit}
+.bn>.dot{top:auto;bottom:calc(-1 * var(--dotGap))}
+
+/* the legend: every key that does something, named */
+.legend{display:flex;flex-wrap:wrap;gap:.3em 1.6em;font-size:var(--t0);color:var(--quiet);margin:0 0 6px;
+  letter-spacing:.03em}
+.legend button{padding:6px 0;color:var(--quiet)}
+.legend kbd{font:inherit;color:var(--voice);margin-left:.6em}
+.legend .only1{display:none} .legend.way .only1{display:inline-block} .legend.hall .song{display:none}
+
+/* footer: the song, and the way on */
+.foot{display:flex;justify-content:space-between;align-items:center;font-size:var(--t0);
+  color:var(--quiet);letter-spacing:.04em;min-height:38px;margin-top:2px}
+.foot .nav{display:flex;align-items:center;gap:1.4em;white-space:nowrap}
+#song{white-space:nowrap}
+@media (max-width:359px){ #song .by{display:none} }
+#next{color:var(--voice);padding:10px 0 10px 14px}
+
+.fade{transition:opacity .7s ease}
+@media (prefers-reduced-motion:reduce){.fade,.voice,.big{transition:none!important}}
+/* shorter screens: smaller words, the legend in one row that keeps its height */
+@media (max-height:700px){
+  .say p{font-size:var(--t0)}
+  .head{margin-top:6px;gap:8px}
+  .legend{flex-wrap:nowrap;overflow-x:auto;gap:0 1.1em;margin:0 0 2px;scrollbar-width:none;min-height:1.8em;flex:none}
+  .legend button{padding:2px 0;white-space:nowrap}
+}
+/* short and narrow: one row would hide the last entries, so the legend takes two */
+@media (max-height:700px) and (max-width:400px){ .legend{flex-wrap:wrap;overflow-x:visible} }
+/* a phone on its side: the corner sits beside the words */
+@media (max-height:520px){
+  .head{margin-top:2px;flex-direction:row}
+  .say{order:0;max-width:52ch;flex:1 1 auto}
+  .say p{margin-top:.15em}
+  .voice{font-size:var(--t1)}
+  .foot{min-height:24px}
+  .top{min-height:22px}
+}
+noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);margin:0}
+</style>
+</head>
+<body>
+<h1 class="vh">antiphon, a room that teaches you piano</h1>
+<div class="walk" id="walk">
+  <main class="stage" id="stage">
+    <canvas id="dots" aria-hidden="true"></canvas>
+    <header class="top">
+      <a href="#the-way-in" id="home">antiphon</a>
+      <button id="snd" type="button" aria-pressed="false">sound off</button>
+    </header>
+    <div class="head" id="head">
+      <div class="corner fade" id="corner" aria-hidden="true"><svg id="csvg"></svg></div>
+      <section class="say" aria-live="polite" aria-atomic="true">
+        <h2><span id="num">1</span><b id="ttl">the way in</b></h2>
+        <p id="line"></p>
+      </section>
+    </div>
+    <div class="wavez" id="wavez">
+      <p class="voice" id="voice" aria-live="polite"></p>
+      <p class="big" id="big" aria-live="polite"></p>
+    </div>
+    <div class="kb fade" id="kb">
+      <div class="zones" id="zones" aria-hidden="true"></div>
+      <div class="keys" id="keys" role="group" aria-label="piano keys"></div>
+    </div>
+    <div class="legend fade" id="legend" role="group" aria-label="keys that do something">
+      <button type="button" data-g="walk" class="only1">walk in<kbd>e3</kbd></button>
+      <button type="button" data-g="hear" class="song">play a piece<kbd>e7</kbd></button>
+      <button type="button" data-g="shape" class="song">finger positioning<kbd>f#7</kbd></button>
+      <button type="button" data-g="rogue">rogue<kbd>a0 a0 a0</kbd></button>
+      <button type="button" data-g="night">goodnight<kbd>c8 c8 c8</kbd></button>
+    </div>
+    <footer class="foot">
+      <span class="fade" id="song"></span>
+      <span class="nav"><span id="count">1 / 8</span><button id="next" type="button">next ↓</button></span>
+    </footer>
+  </main>
+  <div class="snaps" aria-hidden="true">
+    <div class="snap" id="the-way-in"></div><div class="snap" id="the-beginning"></div>
+    <div class="snap" id="the-drill"></div><div class="snap" id="a-wrong-note"></div>
+    <div class="snap" id="the-ring"></div><div class="snap" id="the-silence"></div>
+    <div class="snap" id="rogue"></div><div class="snap" id="the-goodnight"></div>
+  </div>
+</div>
+<noscript><p>antiphon is a room in the terminal that teaches you piano on a real piano. this walk through it needs javascript.</p></noscript>
+<script>
+(() => {
+'use strict';
+const $ = id => document.getElementById(id);
+const stage = $('stage'), walk = $('walk'), cv = $('dots'), ctx = cv.getContext('2d');
+const RM = matchMedia('(prefers-reduced-motion: reduce)'), FINE = matchMedia('(pointer: fine)');
+const rm = () => RM.matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
+
+/* ── notes ── */
+const NAMES = ['c','c#','d','d#','e','f','f#','g','g#','a','a#','b'];
+const isW = m => [0,2,4,5,7,9,11].includes(m % 12);
+const nm = m => NAMES[m % 12] + (Math.floor(m / 12) - 1);
+const M = s => { const x = s.match(/^([a-g]#?)(\d)$/); return NAMES.indexOf(x[1]) + (+x[2] + 1) * 12; };
+const spoken = m => nm(m).replace('#', ' sharp ');
+const COUNT = ['zero','one','two','three','four','five','six','seven','eight','nine','ten','eleven','twelve'];
+
+/* ── the ladder: hallway (indigo night) and aisatsana (Syro's chartreuse), as the room has them ── */
+const ROLES = ['field','ghost','dim','voice','ink','accent'];
+const PAL = {
+  hall:{field:'#0D0E15',ghost:'#232631',dim:'#454856',voice:'#9193A2',ink:'#D8D9E0',accent:'#D8D9E0'},
+  ais:{field:'#0D0F08',ghost:'#23281B',dim:'#454B3A',voice:'#8E9878',ink:'#D6DCC4',accent:'#A9C52B'}
+};
+/* the doors: each song opens on its first note, in its own record's colour */
+const DOORS = new Map([[M('e3'),'#A9C52B'],[M('a3'),'#F2B440'],[M('d4'),'#01C7E2'],[M('a4'),'#FF6331']]);
+const rgb = h => [1,3,5].map(i => parseInt(h.slice(i, i + 2), 16));
+const css = a => `rgb(${a.map(v => Math.round(v)).join(',')})`;
+let pal = {}, palFrom = null, palTo = null, palT0 = 0, palName = '';
+const themeMeta = document.querySelector('meta[name="theme-color"]');
+function paintPal(k){
+  for (const r of ROLES){
+    const b = rgb(palTo[r]);
+    pal[r] = palFrom ? palFrom[r].map((v, i) => v + (b[i] - v) * k) : b;
+    document.documentElement.style.setProperty('--' + r, css(pal[r]));
+  }
+  if (k >= 1){ palFrom = null; themeMeta.content = palTo.field; }
+}
+function setPalette(name, instant){
+  if (name === palName) return;
+  palName = name; palFrom = Object.keys(pal).length && !instant && !rm() ? {...pal} : null;
+  palTo = PAL[name]; palT0 = performance.now(); paintPal(palFrom ? 0 : 1); kick();
+}
+
+/* ── sound: additive piano, inharmonic partials, felt attack, hammer noise, a room tail ── */
+let ac = null, rev = null, on = false, unlocked = false, lastHit = null, sil = null, plays = 0;
+function boot(){
+  if (ac) return;
+  ac = new (window.AudioContext || window.webkitAudioContext)();
+  const sr = ac.sampleRate, len = Math.floor(sr * 2.8), b = ac.createBuffer(2, len, sr);
+  for (let c = 0; c < 2; c++){ const d = b.getChannelData(c);
+    for (let i = 0; i < len; i++) d[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / len, 2.7) * .5; }
+  rev = ac.createConvolver(); rev.buffer = b;
+  const g = ac.createGain(); g.gain.value = .33; rev.connect(g); g.connect(ac.destination);
+}
+function setSnd(v){
+  on = v; $('snd').setAttribute('aria-pressed', v); $('snd').textContent = v ? 'sound on' : 'sound off';
+  if (v){ boot(); unlock(); } else if (sil) sil.pause();
+}
+/* iOS lets audio start only on a finishing touch, and its ring switch mutes Web Audio unless a
+   media element plays; a silent loop holds the session, and a tap that came first is replayed */
+const SILENT = 'data:audio/wav;base64,UklGRkQDAABXQVZFZm10IBAAAAABAAEAQB8AAEAfAAABAAgAZGF0YSADAACAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgA==';
+function unlock(){
+  if (!on) return;
+  boot();
+  if (!sil){ sil = new Audio(SILENT); sil.loop = true; sil.setAttribute('playsinline', ''); }
+  if (sil.paused){ const pr = sil.play(); if (pr && pr.catch) pr.catch(() => {}); }
+  if (ac.state === 'running'){ unlocked = true; return; }
+  ac.resume().then(() => {
+    if (ac.state !== 'running') return;
+    unlocked = true;
+    if (lastHit && performance.now() - lastHit.t < 1500){ play(lastHit.m, lastHit.v); lastHit = null; }
+  }).catch(() => {});
+}
+addEventListener('pointerup', unlock, {passive: true});
+addEventListener('touchend', unlock, {passive: true});
+addEventListener('keyup', unlock, {passive: true});
+document.addEventListener('visibilitychange', () => {
+  if (!document.hidden && unlocked && ac && ac.state === 'suspended') ac.resume().catch(() => {});
+});
+function play(m, vel, hold){
+  if (!ac || !on) return;
+  plays++;
+  if (ac.state !== 'running'){ lastHit = {m, v: vel, t: performance.now()}; return; }
+  const t = ac.currentTime, f0 = 440 * Math.pow(2, (m - 69) / 12);
+  const out = ac.createGain(); out.gain.value = 1; out.connect(ac.destination); if (rev) out.connect(rev);
+  const dur = Math.min(hold ? 11 : 9, (hold ? 4.5 : 2.4) + (108 - m) * .075);
+  for (let n = 1; n <= 8; n++){
+    const fn = f0 * n * Math.sqrt(1 + .00045 * n * n);
+    if (fn > ac.sampleRate / 2.2) break;
+    const amp = (.30 * vel) / Math.pow(n, 1.35) * (1 + (n % 2 ? .12 : -.08));
+    const g = ac.createGain(), o = ac.createOscillator();
+    o.type = 'sine'; o.frequency.value = fn; o.detune.value = (Math.random() * 2 - 1) * 3.5;
+    const atk = .010 + .012 * (1 - vel);
+    g.gain.setValueAtTime(0, t); g.gain.linearRampToValueAtTime(amp, t + atk);
+    g.gain.exponentialRampToValueAtTime(.00008, t + atk + dur / (1 + .42 * (n - 1)));
+    o.connect(g); g.connect(out); o.start(t); o.stop(t + dur + .3);
+  }
+  const nl = Math.floor(ac.sampleRate * .05), nb = ac.createBuffer(1, nl, ac.sampleRate), nd = nb.getChannelData(0);
+  for (let i = 0; i < nl; i++) nd[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / nl, 5);
+  const ns = ac.createBufferSource(); ns.buffer = nb;
+  const nf = ac.createBiquadFilter(); nf.type = 'bandpass'; nf.frequency.value = f0 * 2.4; nf.Q.value = .7;
+  const ng = ac.createGain(); ng.gain.value = .05 * vel;
+  ns.connect(nf); nf.connect(ng); ng.connect(out); ns.start(t);
+}
+
+
+/* ── geometry ── */
+const G = {};
+const keysEl = $('keys'), zonesEl = $('zones');
+let keyEls = new Map(), bnEls = new Map();
+function geometry(){
+  const W = stage.clientWidth, H = stage.clientHeight;
+  const full = innerWidth >= 900 && innerHeight >= 560 && FINE.matches;
+  const short = H < 520;
+  const cs = getComputedStyle(stage);
+  const pl = parseFloat(cs.paddingLeft), pr = parseFloat(cs.paddingRight);
+  let lo, hi;
+  const kbW = full ? W : Math.min(W - pl - pr, 860);
+  if (full){ lo = M('a0'); hi = M('c8'); }
+  else {
+    /* the song's own keys, c3 to e4, widened while the keys stay finger-sized */
+    lo = M('c3'); hi = kbW / 10 < 34 ? M('c4') : M('e4');
+    let n = hi === M('c4') ? 8 : 10, left = true;
+    const want = clamp(Math.floor(kbW / 46), n, 22);
+    while (n < want){
+      if (left){ do lo--; while (!isW(lo)); } else { do hi++; while (!isW(hi)); }
+      left = !left; n++;
+    }
+  }
+  const whites = []; for (let m = lo; m <= hi; m++) if (isW(m)) whites.push(m);
+  const pitch = kbW / whites.length;
+  const blackH = full ? Math.min(pitch * 2.9, H * .115) : Math.min(pitch * 2.55, H * (short ? .1 : H < 700 ? .125 : .15));
+  const fsW = full ? clamp(pitch * .36, 10, 14.5) : clamp(pitch * .33, 11.5, 15);
+  const fsB = fsW * .92;
+  const bnameH = fsB * (short ? 1.45 : 1.7), nameH = fsW * (short ? 1.6 : 2);
+  const seamH = short ? clamp(pitch * .5, 10, 16) : Math.max(pitch * (full ? .95 : .8), 18);
+  Object.assign(G, {W, H, full, short, lo, hi, whites, pitch, kbW, blackH, fsW, fsB, bnameH, seamH, nameH,
+    keysH: blackH + bnameH + seamH, bw: full ? pitch * .5 : Math.min(pitch * .8, Math.max(24, pitch * .58)), showBN: pitch >= 22,
+    hair: clamp(pitch / 20, 1, 2.5), hairLit: clamp(pitch / 13, 1.5, 3.5), dotS: clamp(pitch * .28, 5, 12),
+    dp: full ? clamp(W / 420, 3, 7) : clamp(W / 128, 3, 5)});
+}
+function buildKeys(){
+  const g = G, n = g.whites.length;
+  for (const el of [keysEl, zonesEl]){ el.style.width = g.kbW + 'px'; }
+  keysEl.classList.toggle('full', g.full);
+  keysEl.style.height = (g.keysH + g.nameH) + 'px';
+  const v = $('kb').style;
+  v.setProperty('--blackH', g.blackH + 'px'); v.setProperty('--bnameH', g.bnameH + 'px'); v.setProperty('--totalH', (g.keysH + g.nameH) + 'px');
+  v.setProperty('--nameH', g.nameH + 'px'); v.setProperty('--fsW', g.fsW + 'px'); v.setProperty('--fsB', g.fsB + 'px');
+  v.setProperty('--hair', g.hair + 'px'); v.setProperty('--hairLit', g.hairLit + 'px');
+  v.setProperty('--dotS', g.dotS + 'px'); v.setProperty('--dotTop', (g.blackH + g.bnameH + g.seamH / 2 - g.dotS / 2) + 'px');
+  v.setProperty('--dotGap', (g.seamH / 2 + g.dotS / 2) + 'px');
+  keyEls = new Map(); bnEls = new Map();
+  const frag = document.createDocumentFragment();
+  const bnl = document.createElement('div'); bnl.className = 'bnames';
+  g.whites.forEach((m, i) => {
+    const bl = i > 0 && m - g.whites[i - 1] === 2, br = i < n - 1 && g.whites[i + 1] - m === 2;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'k w'; b.dataset.m = m; b.tabIndex = -1;
+    b.setAttribute('aria-label', spoken(m));
+    b.style.left = (i * g.pitch) + 'px'; b.style.width = g.pitch + 'px';
+    b.style.setProperty('--srTop', (br ? g.blackH + g.bnameH : g.blackH) + 'px');
+    b.style.setProperty('--srTopLit', (br ? g.blackH + g.bnameH : 0) + 'px');
+    b.style.setProperty('--slTop', (bl ? g.blackH + g.bnameH : 0) + 'px');
+    const label = (m % 12 === 0 || !g.full) ? nm(m) : nm(m).slice(0, -1);
+    b.innerHTML = `<i class="pf"></i><i class="sl"></i><i class="sr"></i><i class="fl"></i><span class="dot"></span>` +
+      `<em class="nm${m % 12 === 0 ? ' c' : ''}" data-short="${label}" data-full="${nm(m)}">${label}</em>`;
+    frag.appendChild(b); keyEls.set(m, b);
+  });
+  for (let m = g.lo + 1; m < g.hi; m++){
+    if (isW(m)) continue;
+    const i = g.whites.indexOf(m + 1), x = i * g.pitch;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'k b'; b.dataset.m = m; b.tabIndex = -1;
+    b.setAttribute('aria-label', spoken(m));
+    b.style.left = (x - g.bw / 2) + 'px'; b.style.width = g.bw + 'px';
+    frag.appendChild(b); keyEls.set(m, b);
+    const s = document.createElement('span');
+    s.className = 'bn' + (g.showBN ? '' : ' hide'); s.style.left = x + 'px';
+    s.innerHTML = `<b data-short="${NAMES[m % 12]}" data-full="${nm(m)}">${NAMES[m % 12]}</b><span class="dot"></span>`;
+    bnl.appendChild(s); bnEls.set(m, s);
+  }
+  keysEl.replaceChildren(frag, bnl);
+  roving(null);
+}
+/* one key takes Tab; the arrows walk the others */
+function roving(m){
+  const want = m != null && keyEls.has(m) ? m : (keyEls.has(M('c4')) ? M('c4') : G.whites[0]);
+  keyEls.forEach((b, k) => { b.tabIndex = k === want ? 0 : -1; });
+}
+keysEl.addEventListener('keydown', e => {
+  const b = e.target.closest('.k'); if (!b) return;
+  const m = +b.dataset.m;
+  const dir = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0;
+  if (!dir) return;
+  e.preventDefault();
+  let t = m + dir; while (t >= G.lo && t <= G.hi && !keyEls.has(t)) t += dir;
+  if (keyEls.has(t)){ roving(t); keyEls.get(t).focus(); }
+});
+/* touch: a press lands when the finger lifts without travelling, so a swipe from the keys scrolls */
+let touchDown = null;
+keysEl.addEventListener('pointerdown', e => {
+  const b = e.target.closest('.k'); if (!b) return;
+  if (e.pointerType === 'touch'){ touchDown = {id: e.pointerId, m: +b.dataset.m, x: e.clientX, y: e.clientY}; return; }
+  e.preventDefault(); press(+b.dataset.m, .55 + Math.random() * .3);
+});
+keysEl.addEventListener('pointerup', e => {
+  if (!touchDown || e.pointerId !== touchDown.id) return;
+  const t = touchDown; touchDown = null;
+  if (Math.hypot(e.clientX - t.x, e.clientY - t.y) <= 12) press(t.m, .6 + Math.random() * .25);
+});
+keysEl.addEventListener('pointercancel', () => { touchDown = null; });
+keysEl.addEventListener('click', e => {           /* keyboard activation (Enter / Space) */
+  const b = e.target.closest('.k'); if (!b || e.detail !== 0) return;
+  press(+b.dataset.m, .7);
+});
+const keyLeft = () => (G.W - G.kbW) / 2;
+function keyX(m){
+  if (m < G.lo || m > G.hi) return null;
+  if (isW(m)) return keyLeft() + (G.whites.indexOf(m) + .5) * G.pitch;
+  return keyLeft() + G.whites.indexOf(m + 1) * G.pitch;
+}
+const edgeX = m => G.whites.indexOf(m) * G.pitch;     /* a white key's left edge, inside the keyboard */
+
+/* the keys that do something, as the room has them: every one named in the legend */
+const GEST = {hear: M('e7'), shape: M('f#7'), rogue: M('a0'), night: M('c8')};
+const GKEYS = new Set(Object.values(GEST));
+/* ── state ── */
+const S = {corner: null, keys: {}, zones: null, mode: 'line', voice: ''};
+const blooms = [];
+const AL = {line: 1, expand: 0};
+let tweens = [];
+function tweenTo(key, to, ms){
+  if (rm() || !ms){ AL[key] = to; kick(); return; }
+  tweens = tweens.filter(t => t.key !== key);
+  tweens.push({key, from: AL[key], to, t0: performance.now(), ms}); kick();
+}
+
+/* the corner: ℣ the room writes the verse, ℟ the player answers */
+const MARK = {
+  call: 'M1.5 1.5 6 12.5 10.5 1.5M6.8 7.6 11 5.8',
+  resp: 'M2 12.8V1.5h4.6a3.2 3.2 0 0 1 0 6.4H2M5.6 7.9l4.6 4.9M7.6 12.6l3.6-3.8'
+};
+function setCorner(c){ S.corner = c; drawCorner(); }
+function drawCorner(){
+  const svg = $('csvg'), c = S.corner;
+  const narrow = G.W < 761;
+  const f = Math.min(narrow ? clamp(G.W / 30, 11.5, 14) : clamp(G.W / 78, 13, 30), Math.max(9, G.H / (G.short ? 40 : 52)));
+  const avail = G.short ? G.W * .36 : narrow ? G.W - 32 : Math.min(G.W * .5, 1150);
+  const n = Math.max(4, c && c.calls ? c.calls.length : 4);
+  const markW = f * 2.4, colW = Math.min((avail - markW) / n, f * 6);
+  const width = markW + colW * n;
+  const yv = f * 2.1, yr = f * 7.3, height = f * 9.4;
+  svg.setAttribute('width', width); svg.setAttribute('height', height);
+  svg.setAttribute('viewBox', `0 0 ${width} ${height}`);
+  const P = [], tx = (x, y, s, col, extra = '') =>
+    P.push(`<text x="${x}" y="${y}" fill="${col}" font-size="${f}" text-anchor="middle" ${extra}>${s}</text>`);
+  const line = (x1, y1, x2, y2, col, w = 1, op = 1) => P.push(`<line x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" stroke="${col}" stroke-width="${w}" stroke-linecap="round" opacity="${op}"/>`);
+  /* the staves and their marks */
+  P.push(`<path d="${MARK.call}" transform="translate(0 ${yv - f * .8}) scale(${f / 13})" fill="none" stroke="var(--dim)" stroke-width="1.4"/>`);
+  P.push(`<path d="${MARK.resp}" transform="translate(0 ${yr - f * .8}) scale(${f / 13})" fill="none" stroke="var(--accent)" stroke-width="1.4"/>`);
+  line(markW, yv, width, yv, 'var(--dim)', 1, .7);
+  line(markW, yr, width, yr, 'var(--dim)', 1, .7);
+  if (c && c.calls && c.calls.length){
+    const all = c.calls, lo = Math.min(...all), hi = Math.max(...all);
+    const fy = m => hi === lo ? 0 : ((m - lo) / (hi - lo)) * 2 - 1;      /* -1 low .. 1 high */
+    const dashW = Math.min(colW * .5, f * 2.2);
+    c.calls.forEach((m, k) => {
+      if (c.shown != null && k >= c.shown) return;
+      const x = markW + colW * (k + .5), y = yv - fy(m) * f * .95;
+      const now = c.live && c.answers && c.answers.length ? c.answers.length - 1 : c.cur;
+      const col = k === now ? 'var(--ink)' : k < now ? 'var(--dim)' : 'var(--voice)';
+      line(x - dashW / 2, y, x + dashW / 2, y, col, Math.max(2, f / 8));
+      tx(x, yv + f * 1.95, nm(m), col);
+      if (k === now) line(x - f * .9, yv + f * 2.35, x + f * .9, yv + f * 2.35, 'var(--ink)', 1.2);
+    });
+    /* the response: a small bump for each note played, a big one for the note being played */
+    const bump = (x, w, h) => `M${x - w / 2} ${yr} C${x - w / 4} ${yr} ${x - w / 6} ${yr - h} ${x} ${yr - h} S${x + w / 4} ${yr} ${x + w / 2} ${yr}`;
+    (c.answers || []).forEach((m, k) => {
+      const x = markW + colW * (k + .5), big = k === c.answers.length - 1 && c.live;
+      P.push(`<path d="${bump(x, big ? Math.min(colW * .95, f * 4.4) : Math.min(colW * .55, f * 2.4), big ? f * 1.9 : f * .9)}" fill="none" stroke="var(--accent)" stroke-width="${Math.max(1.6, f / 9)}" stroke-linecap="round"/>`);
+      tx(x, yr + f * 1.65, nm(m), 'var(--accent)');
+    });
+    const nx = (c.answers || []).length;
+    if (nx < c.calls.length && c.cur >= 0){
+      const x = markW + colW * (nx + .5);
+      line(x - dashW / 3, yr - f * .55, x + dashW / 3, yr - f * .55, 'var(--dim)', Math.max(1.5, f / 10), .8);
+    }
+  }
+  svg.innerHTML = P.join('');
+}
+
+/* the keys: the key to play in the hand's colour, the other hand's key, the finger zones */
+function setKeys(k){
+  S.keys = k = Object.assign({play: [], other: [], mac: [], press: null, doors: false}, k);
+  keyEls.forEach((b, m) => {
+    const door = k.doors && DOORS.has(m);
+    b.classList.toggle('play', k.play.includes(m));
+    b.classList.toggle('other', k.other.includes(m) && !k.play.includes(m));
+    b.classList.toggle('mac', k.mac.includes(m));
+    b.classList.toggle('press', k.press === m && isW(m));
+    b.classList.toggle('door', door);
+    if (door) b.style.setProperty('--dc', DOORS.get(m));
+    const em = b.querySelector('.nm');
+    const lit = k.play.includes(m) || k.other.includes(m) || k.mac.includes(m) || k.press === m || door || GKEYS.has(m);
+    if (em) em.textContent = lit ? em.dataset.full : em.dataset.short;
+  });
+  bnEls.forEach((s, m) => {
+    s.classList.toggle('play', k.play.includes(m));
+    s.classList.toggle('mac', k.mac.includes(m));
+    s.classList.toggle('press', k.press === m);
+    const g = GKEYS.has(m), lab = s.firstChild;
+    if (lab && lab.dataset) lab.textContent = g ? lab.dataset.full : lab.dataset.short;
+    s.classList.toggle('hide', !G.showBN && !(k.play.includes(m) || k.press === m || g));
+  });
+  if (!keysEl.contains(document.activeElement)) roving(k.play[0] != null ? k.play[0] : null);
+}
+/* the finger zones of the playing hand: hairlines between them, each named above the keys */
+const HAND = [['pinky', 'c3', 'd3'], ['middle', 'e3', 'f3'], ['index', 'g3', 'a3'], ['thumb', 'b3', 'd4']];
+function setZones(on){ S.zones = on; drawZones(); }
+function drawZones(){
+  keysEl.querySelectorAll('.zh').forEach(e => e.remove());
+  zonesEl.innerHTML = '';
+  if (!S.zones) return;
+  const edges = new Set(), labels = [];
+  for (const [name, a, b] of HAND){
+    const ma = M(a); let mb = M(b);
+    if (!keyEls.has(ma)) continue;
+    while (!keyEls.has(mb) || !isW(mb)) mb--;           /* a zone runs off a short keyboard: clip it */
+    const x0 = edgeX(ma), x1 = edgeX(mb) + G.pitch;
+    edges.add(Math.round(x0)); edges.add(Math.round(x1));
+    labels.push(`<span class="zl" style="left:${(x0 + x1) / 2}px">${name}</span>`);
+  }
+  zonesEl.innerHTML = labels.join('');
+  for (const x of edges){ const h = document.createElement('i'); h.className = 'zh'; h.style.left = (x - .5) + 'px'; keysEl.appendChild(h); }
+}
+
+function say(text, ms){
+  const v = $('voice');
+  S.voice = text || '';
+  v.textContent = S.voice;
+  if (!text){ v.style.transition = 'none'; v.style.opacity = 0; kick(); return; }
+  if (rm() || !ms){ v.style.transition = 'none'; v.style.opacity = 1; kick(); return; }
+  v.style.transition = 'none'; v.style.opacity = 0; void v.offsetWidth;
+  v.style.transition = `opacity ${ms}ms ease`; v.style.opacity = 1; kick();
+}
+function bloom(m, vel, held){
+  blooms.push({m, vel, held: !!held, t0: performance.now()});
+  if (blooms.length > 48) blooms.shift();
+  kick();
+}
+function release(m){
+  for (const b of blooms) if (b.m === m && b.held){ b.held = false; b.t0 = performance.now() - 120; }
+  kick();
+}
+/* the room's light: the corner, the keys and the legend; the song's line keeps its own level */
+function setLight(o, ms){
+  const d = rm() ? 0 : ms;
+  const set = (id, v) => { const el = $(id); el.style.transitionDuration = d + 'ms'; el.style.opacity = v; };
+  set('corner', o.corner); set('kb', o.keys); set('legend', o.keys); set('song', o.song);
+}
+const LIT = {corner: 1, keys: 1, song: 1};
+/* here and listening: the wave expands to fill the room and the word sits inside it, in the
+   ghost of the room's colours; the song line .13, the keys and legend .10, the corner gone */
+function expand(mode, word, ms){
+  S.mode = mode;
+  if (mode !== 'line') S.post = mode;
+  tweenTo('expand', mode === 'line' ? 0 : 1, ms);
+  const big = $('big');
+  big.textContent = word || '';
+  big.style.transitionDuration = (rm() ? 0 : ms) + 'ms';
+  big.style.opacity = word ? 1 : 0;
+  if (mode === 'line') setLight(LIT, ms);
+  else setLight({corner: 0, keys: .10, song: .13}, ms);
+}
+
+/* ── the canvas: the wave, its blooms, and the room it can fill ── */
+let raf = 0, idleT = 0;
+function kick(){ if (!raf) raf = requestAnimationFrame(frame); }
+function sizeCanvas(){
+  const dpr = devicePixelRatio || 1;
+  cv.width = Math.round(G.W * dpr); cv.height = Math.round(G.H * dpr);
+  ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+}
+const rel = el => { const s = stage.getBoundingClientRect(), r = el.getBoundingClientRect(); return {x: r.left - s.left, y: r.top - s.top, w: r.width, h: r.height}; };
+function env(age, held){
+  if (age <= 0) return 0;
+  const up = 1 - Math.exp(-age / 120);
+  if (held) return up;
+  return up * (age < 120 ? 1 : Math.exp(-(age - 120) / 650));
+}
+function frame(now){
+  raf = 0;
+  if (palFrom){ const k = clamp((now - palT0) / 700, 0, 1); paintPal(k); }
+  tweens = tweens.filter(t => {
+    const k = clamp((now - t.t0) / t.ms, 0, 1), e = k < .5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2;
+    AL[t.key] = t.from + (t.to - t.from) * e; return k < 1;
+  });
+  draw(now);
+  const live = blooms.some(b => b.held || now - b.t0 < 4200) || tweens.length || palFrom || (S.mode !== 'line' && !rm());
+  for (let i = blooms.length - 1; i >= 0; i--) if (!blooms[i].held && now - blooms[i].t0 > 4200 && !rm()) blooms.splice(i, 1);
+  clearTimeout(idleT);
+  if (live) kick();
+  else if (!rm() && !document.hidden) idleT = setTimeout(kick, 70);   /* the idle shine, ~4.2 s */
+}
+function draw(now){
+  const W = G.W, H = G.H, dp = G.dp;
+  ctx.clearRect(0, 0, W, H);
+  const wz = rel($('wavez')), kb = rel($('kb'));
+  const col0 = (W % dp) / 2, cols = Math.floor(W / dp);
+  const cy = Math.round((wz.y + wz.h / 2) / dp) * dp;
+  const sz = Math.max(1.2, dp * .5);
+  const ex = AL.expand;
+  const hd = rel($('head')), roomTop = ex > .01 ? hd.y + hd.h + 8 : Math.max(hd.y, 0), roomBottom = kb.y + 2;
+  /* the line: dashes of six dots with a slow shine; the words sit on it, so it parts around them */
+  const shine = rm() ? 1 : .78 + .22 * Math.sin(now / 4200 * 2 * Math.PI);
+  let gap = null, box = null;
+  const boxOf = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(), s = stage.getBoundingClientRect();
+    return [b.left - s.left - 18, b.right - s.left + 18, b.top - s.top - 10, b.bottom - s.top + 10]; };
+  if (S.voice && +$('voice').style.opacity !== 0 && $('voice').firstChild){ box = boxOf($('voice')); gap = box; }
+  else if (S.mode !== 'line' && $('big').firstChild && +$('big').style.opacity > 0){ box = boxOf($('big')); gap = box; }
+  /* in here the line keeps only a faint shine, as deep as the ghost; in listening it stays alive, he is playing */
+  const lineA = AL.line * shine, deep = S.post === 'here' ? ex : 0;
+  if (lineA > .01){
+    ctx.globalAlpha = lineA; ctx.fillStyle = css(pal.dim.map((v, i) => v + (pal.ghost[i] - v) * deep));
+    for (let c = 0; c < cols; c++){
+      if (c % 8 >= 6) continue;
+      const x = col0 + c * dp;
+      if (gap && x > gap[0] && x < gap[1]) continue;
+      ctx.fillRect(x, cy - sz / 2, sz, sz);
+    }
+  }
+  /* here and listening: the line swells into a slow outline that fills the room, in the ghost */
+  const midY = (roomTop + roomBottom) / 2;
+  if (ex > .01){
+    const amp = ex * (roomBottom - roomTop) / 2 * .86;
+    const ph = rm() ? 0 : now / (S.post === 'here' ? 9000 : 5200) * 2 * Math.PI;
+    ctx.globalAlpha = ex; ctx.fillStyle = css(pal.ghost);
+    const k1 = 2 * Math.PI / (W / 1.6);
+    for (let c = 0; c < cols; c++){
+      const x = col0 + c * dp;
+      const y = midY - amp * (.72 * Math.sin(k1 * x + ph) + .28 * Math.sin(k1 * 2.3 * x - ph * 1.3));
+      ctx.fillRect(x, Math.round(y / dp) * dp - sz / 2, sz, sz);
+    }
+  }
+  /* blooms: each note on the wave above its own key, as tall as it was pressed. near the line
+     they are the live wave; in listening they also rise through the room, past the line's reach,
+     in the ghost like the outline; in here (nobody plays) they stay in the ghost */
+  const near = Math.min(wz.h * .3, 90), gCol = css(pal.ghost), vCol = css(pal.voice);
+  for (const b of blooms){
+    const x = keyX(b.m); if (x == null) continue;
+    const e = rm() ? .75 : env(now - b.t0, b.held);
+    if (e < .02) continue;
+    const reach = S.mode === 'listening' ? Math.max(near, (roomBottom - roomTop) / 2 * ex) : near;
+    const half = Math.max(1, Math.round(Math.min(1, b.vel * 1.15) * e * reach / dp));
+    const c = Math.round((x - col0) / dp), core = Math.round(near / dp);
+    const live = Math.min(1, .35 + e);
+    for (let i = c - 1; i <= c + 1; i++) for (let r = -half; r <= half; r++){
+      const X = col0 + i * dp, Y = cy + r * dp;
+      if (Y < roomTop || Y > roomBottom) continue;
+      if (box && X > box[0] && X < box[1] && Y > box[2] && Y < box[3]) continue;   /* the words stay whole */
+      const deepDot = S.mode === 'here' || Math.abs(r) > core;
+      ctx.globalAlpha = deepDot ? 1 : live;
+      ctx.fillStyle = deepDot ? gCol : vCol;
+      ctx.fillRect(X, Y - sz / 2, sz, sz);
+    }
+  }
+  ctx.globalAlpha = 1;
+}
+
+/* ── the walk ── */
+let timers = [], cur = -1, explicitOff = false;
+const at = (ms, fn) => { if (rm()) fn(); else timers.push(setTimeout(fn, ms)); };
+const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
+const CELL = ['e3', 'g3', 'c3', 'c4'].map(M);       /* aisatsana's first phrase, the left hand */
+/* the answer to a wrong key, graded by how far it was: the right note in another octave, the key
+   beside it, or further; white keys counted toward the wanted key, as the room's geography does */
+function answer(pressed, target){
+  const diff = pressed - target;
+  if (diff % 12 === 0){
+    const o = Math.abs(diff) / 12;
+    return `right note. ${o === 1 ? 'one octave' : (COUNT[o] || o) + ' octaves'} ${diff > 0 ? 'lower' : 'higher'}`;
+  }
+  const wi = m => { let n = 0; for (let k = 21; k < m; k++) if (isW(k)) n++; return n; };
+  let d = 0;
+  if (isW(pressed) && isW(target)) d = Math.abs(wi(pressed) - wi(target));
+  else { const st = target > pressed ? 1 : -1; for (let k = pressed + st; k !== target + st; k += st) if (isW(k)) d++; }
+  if (Math.max(1, d) === 1) return 'almost. the one on the side';
+  return `${nm(target)} is to the ${target < pressed ? 'left' : 'right'}`;
+}
+/* a drill the visitor can join: right keys move on, a wrong one is answered in geography */
+const D = {i: 0, answers: [], missed: false};
+function drillShow(live){
+  setCorner({calls: CELL, cur: D.i, answers: D.answers.slice(), live: !!live});
+  setKeys({play: D.i < CELL.length ? [CELL[D.i]] : [], press: S.keys.press});
+}
+function drillPress(m){
+  if (D.i >= CELL.length){ D.i = 0; D.answers = []; }
+  const t = CELL[D.i];
+  if (m === t){
+    D.answers = D.answers.slice(0, D.i); D.answers.push(m); D.i++; say(D.missed ? 'yes' : null); D.missed = false;
+    if (D.i >= CELL.length){ drillShow(true); timers.push(setTimeout(() => { D.i = 0; D.answers = []; say("that's it"); drillShow(); }, 900)); return; }
+    drillShow(true);
+    timers.push(setTimeout(() => drillShow(false), 700));
+  } else { wrong(m, t); return; }
+  setKeys(Object.assign({}, S.keys, {press: m}));
+}
+function wrong(m, t, auto){
+  D.answers = D.answers.slice(0, D.i).concat(m);
+  setCorner({calls: CELL, cur: D.i, answers: D.answers.slice(), live: true});
+  setKeys({play: [t], press: m});
+  const line = answer(m, t); say(line); D.missed = true;
+  if (auto && rm()) return;
+  timers.push(setTimeout(() => {          /* then the room starts the phrase over */
+    D.i = 0; D.answers = [];
+    setCorner({calls: CELL, cur: 0, answers: [], shown: 0});
+    say(line.startsWith('almost') ? "almost. let's try one more time" : "let's try one more time");
+    timers.push(setTimeout(() => drillShow(), 1600));
+  }, rm() ? 0 : 2200));
+}
+function lesson(){
+  D.i = 0; D.answers = []; D.missed = false; say(null); expand('line', '', 0); setLight(LIT, 0); setZones(true);
+  setKeys({press: null}); drillShow();
+}
+
+const STEPS = [
+ {id: 'the-way-in', pal: 'hall', title: 'the way in',
+  line: "antiphon is a room in your terminal that listens to a real piano. the line in the middle is its voice: play a key and it answers. e3 opens the song.",
+  enter(){
+    setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
+    setKeys({doors: true, play: [M('e3')]}); say(null);
+    at(500, () => say('play any key. the room answers', 700));
+    [['a3', 1700], ['d4', 2300], ['a4', 2900]].forEach(([n, t]) => at(t, () => {
+      if (rm()) return; const m = M(n); bloom(m, .55); play(m, .45); }));
+  },
+  press(m){
+    bloom(m, .7);
+    if (m === M('e3')) timers.push(setTimeout(() => go(1), 650));
+  }},
+ {id: 'the-beginning', pal: 'ais', title: 'the beginning',
+  line: "first it plays the phrase for you and writes it top left, one mark per note, at its height. then it lights the first key and names the finger.",
+  enter(){
+    D.i = 0; D.answers = []; say(null); expand('line', '', 0); setLight(LIT, 0); setZones(false);
+    setCorner({calls: CELL, cur: -1, answers: [], shown: 0}); setKeys({});
+    at(250, () => say('listen first', 400));
+    CELL.forEach((m, k) => at(900 + k * 590, () => {
+      setCorner({calls: CELL, cur: -1, answers: [], shown: k + 1}); setKeys({mac: [m]});
+      if (!rm()){ bloom(m, k === 3 ? .8 : .6, k === 3); play(m, .55, k === 3); }
+    }));
+    at(900 + 3 * 590 + 1300, () => { release(CELL[3]); setKeys({}); });
+    at(900 + 3 * 590 + 2100, () => {
+      setZones(true); drillShow(); S.tutor = true;
+      say('left hand, middle finger');
+    });
+  },
+  press(m){ if (S.tutor){ clearTimers(); bloom(m, .72); drillPress(m); return; }
+    bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); }},
+ {id: 'the-drill', pal: 'ais', title: 'the drill',
+  line: "you answer on the line below: a small bump for each note you played, a tall one for the note you're on. the next key is lit.",
+  enter(){
+    lesson();
+    [0, 1, 2].forEach(k => at(1000 + k * 900, () => {
+      const m = CELL[k]; D.answers.push(m); D.i = k + 1; drillShow(true); setKeys(Object.assign({}, S.keys, {press: m}));
+      if (!rm()) timers.push(setTimeout(() => { if (D.i === k + 1) drillShow(false); }, 700));
+      if (!rm()){ bloom(m, .72); play(m, .62); }
+    }));
+  },
+  press(m){ clearTimers(); bloom(m, .72); drillPress(m); }},
+ {id: 'a-wrong-note', pal: 'ais', title: 'a wrong note',
+  line: "a wrong key never gets a verdict. the room tells you how near you were or where to find the key, then starts the phrase again.",
+  enter(){
+    lesson(); D.i = 2; D.answers = [CELL[0], CELL[1]]; drillShow();
+    at(1100, () => { const m = M('d3'); if (!rm()){ bloom(m, .7); play(m, .6); } wrong(m, CELL[2], true); });
+  },
+  press(m){ clearTimers(); bloom(m, .72); drillPress(m); }},
+ {id: 'the-ring', pal: 'ais', title: 'the ring',
+  line: "the last note of a phrase is held, not tapped. the wave holds it with you while it rings.",
+  enter(){
+    lesson(); D.i = 3; D.answers = CELL.slice(0, 3); drillShow(); say('hold it. let it ring');
+    at(1500, () => ring());
+  },
+  plays: m => m === CELL[3],
+  press(m){ if (m === CELL[3]) ring(); else { bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); } }},
+ {id: 'the-silence', pal: 'ais', title: 'the silence',
+  line: "stop, and the room waits with you. the line slowly fills the room and says one word.",
+  enter(){ lesson(); at(1400, () => expand('here', 'here', 1200)); },
+  press(m){
+    clearTimers(); bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m}));
+    expand('line', '', 700);
+    timers.push(setTimeout(() => expand('here', 'here', 1200), 4200));
+  }},
+ {id: 'rogue', pal: 'ais', title: 'rogue',
+  line: "play anything. the room steps back and only listens, and your notes rise through it. come back and your place is kept.",
+  enter(){
+    lesson();
+    at(900, () => expand('listening', 'listening', 1200));
+    if (rm()){ [M('c4'), M('e4'), M('g3'), M('c3')].forEach((m, k) => bloom(m, .5 + k * .12)); return; }
+    const phrase = [['c3',.0,.55],['g3',.42,.5],['c4',.84,.7],['e4',1.26,.8],['d4',1.9,.6],['c4',2.3,.55],
+      ['a3',2.75,.62],['g3',3.2,.5],['e3',3.9,.7],['g3',4.3,.5],['c4',4.7,.62],['d4',5.1,.7],['e4',5.5,.9],
+      ['c4',6.3,.55],['g3',6.7,.45],['c3',7.2,.72]];
+    phrase.forEach(([n, t, v]) => at(1500 + t * 1000, () => { const m = M(n); bloom(m, v); play(m, v * .8); }));
+    at(10400, kept);
+  },
+  press(m){ bloom(m, .75); }},
+ {id: 'the-goodnight', pal: 'hall', title: 'the goodnight',
+  line: "no streaks, no scores, no guilt. it says goodnight, and the song waits where you left it.",
+  enter(){
+    setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
+    setKeys({}); say(null);
+    at(600, () => say('to here · goodnight', 900));
+  },
+  press(m){ bloom(m, .65); }}
+];
+const ROGUE = 6, NIGHT = 7;
+function kept(){ expand('line', '', 800); say('kept', 400); }
+/* the last note held: the big bump, the wave holding it, then the phrase starts over */
+function ring(){
+  const m = CELL[3];
+  clearTimers(); say(null);
+  D.answers = CELL.slice(); D.i = 4;
+  setCorner({calls: CELL, cur: 3, answers: CELL.slice(), live: true});
+  setKeys({play: [m], press: m});
+  bloom(m, .86, !rm()); play(m, .7, true);
+  if (!rm()) timers.push(setTimeout(() => { release(m); D.i = 0; D.answers = []; setKeys({press: null}); say("that's it"); drillShow(); }, 7650));
+}
+let tri = {m: null, n: 0, t: 0};
+function hearIt(){
+  if (palName !== 'ais') return;
+  clearTimers(); expand('line', '', 300); say('listen first');
+  CELL.forEach((m, k) => at(200 + k * 590, () => {
+    setKeys(Object.assign({}, S.keys, {mac: [m]})); bloom(m, k === 3 ? .8 : .6, false); play(m, .55, k === 3);
+  }));
+  at(200 + 4 * 590 + 600, () => setKeys(Object.assign({}, S.keys, {mac: []})));
+}
+function shape(){
+  if (palName !== 'ais') return;
+  setZones(true);
+  setKeys(Object.assign({}, S.keys, {mac: CELL.slice()}));
+  timers.push(setTimeout(() => setKeys(Object.assign({}, S.keys, {mac: []})), rm() ? 0 : 2600));
+}
+function gesture(m){
+  if (m === GEST.hear){ hearIt(); return true; }
+  if (m === GEST.shape){ shape(); return true; }
+  if (m === GEST.rogue || m === GEST.night){
+    if (m === GEST.rogue && cur === ROGUE && S.mode === 'listening'){ clearTimers(); kept(); return true; }
+    const now = performance.now();
+    if (tri.m === m && now - tri.t < 1800) tri.n++; else { tri.m = m; tri.n = 1; }
+    tri.t = now;
+    if (tri.n >= 3){ tri.n = 0; go(m === GEST.rogue ? ROGUE : NIGHT); }
+    return true;
+  }
+  return false;
+}
+$('legend').addEventListener('click', e => {
+  const b = e.target.closest('button'); if (!b) return;
+  const g = b.dataset.g;
+  if (g === 'walk'){ press(M('e3'), .7); return; }
+  if ((g === 'hear' || g === 'walk') && !on && !explicitOff) setSnd(true);
+  if (g === 'hear') hearIt(); else if (g === 'shape') shape();
+  else if (g === 'rogue'){ if (cur === ROGUE && S.mode === 'listening'){ clearTimers(); kept(); } else go(ROGUE); }
+  else if (g === 'night') go(NIGHT);
+});
+function press(m, vel){
+  if (!on && !explicitOff) setSnd(true);
+  if (S.voice && S.mode === 'line') say(null);
+  const st = STEPS[cur];
+  if (!(st && st.plays && st.plays(m))) play(m, vel);
+  if (gesture(m)){ bloom(m, .6); return; }
+  if (st && st.press) st.press(m);
+}
+
+/* the step on screen follows the scroll; the links and the button scroll */
+const snaps = [...document.querySelectorAll('.snap')];
+function stepFromScroll(){
+  const h = stage.clientHeight || innerHeight;
+  return clamp(Math.round((scrollY - walk.offsetTop) / h), 0, STEPS.length - 1);
+}
+function enter(i){
+  if (i === cur) return;
+  clearTimers(); blooms.length = 0; tweens = []; AL.expand = 0; AL.line = 1; S.mode = 'line'; S.tutor = false;
+  cur = i; const st = STEPS[i];
+  setPalette(st.pal, false);
+  $('num').textContent = i + 1; $('ttl').textContent = st.title; $('line').textContent = st.line;
+  $('count').textContent = `${i + 1} / ${STEPS.length}`;
+  $('legend').classList.toggle('way', i === 0); $('legend').classList.toggle('hall', st.pal === 'hall');
+  $('song').innerHTML = st.pal === 'ais' ? 'aisatsana [102]<span class="by"> · aphex twin</span>' : '';
+  const last = i === STEPS.length - 1;
+  $('next').textContent = last ? 'from the top ↑' : 'next ↓';
+  $('next').setAttribute('aria-label', last ? 'back to the first screen' : 'next screen');
+  st.enter();
+  const want = i ? '#' + st.id : location.pathname + location.search;
+  if ((i ? location.hash : '') !== (i ? want : '') || (!i && location.hash)) history.replaceState(null, '', want);
+  kick();
+}
+function go(i){
+  const t = snaps[clamp(i, 0, snaps.length - 1)];
+  t.scrollIntoView({behavior: rm() ? 'auto' : 'smooth', block: 'start'});
+}
+$('next').onclick = () => go(cur === STEPS.length - 1 ? 0 : cur + 1);
+$('home').onclick = e => { e.preventDefault(); go(0); };
+$('snd').onclick = () => { setSnd(!on); explicitOff = !on; };
+addEventListener('scroll', () => enter(stepFromScroll()), {passive: true});
+
+function layout(){
+  const prev = G.full + '/' + G.lo + '/' + G.hi + '/' + G.W + '/' + G.H;
+  geometry();
+  if (prev !== G.full + '/' + G.lo + '/' + G.hi + '/' + G.W + '/' + G.H){ buildKeys(); if (cur >= 0) setKeys(S.keys); }
+  drawZones(); drawCorner(); sizeCanvas(); kick();
+}
+let rt = 0;
+addEventListener('resize', () => { clearTimeout(rt); rt = setTimeout(layout, 80); });
+RM.addEventListener && RM.addEventListener('change', () => { const i = cur; cur = -1; enter(i); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden) kick(); });
+
+window.__antiphon = {go: i => { cur = -1; enter(i); }, step: () => cur, state: () => ({cur, on, plays, mode: S.mode, ac: ac ? ac.state : 'none', blooms: blooms.length})};
+
+/* boot */
+layout();
+const fromHash = STEPS.findIndex(s => '#' + s.id === location.hash);
+enter(fromHash >= 0 ? fromHash : stepFromScroll());
+if (fromHash > 0) requestAnimationFrame(() => snaps[fromHash].scrollIntoView({block: 'start'}));
+document.fonts && document.fonts.ready.then(() => { drawCorner(); kick(); });
+})();
+</script>
+</body>
+</html>

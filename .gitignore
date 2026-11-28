@@ -1,0 +1,7 @@
+.DS_Store
+node_modules/
+# the project's notes stay on this disk; the public repo carries only the site
+CLAUDE.md
+docs/
+*.md
+!README.md
