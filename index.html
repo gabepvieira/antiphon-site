@@ -881,12 +881,12 @@ const STEPS = [
     lesson(); D.i = 3; D.answers = CELL.slice(0, 3); drillShow(); say('hold it. let it ring');
     at(1500, () => ring());
   },
-  plays: m => m === CELL[3],
+  plays: m => m === CELL[3] && D.i === 3,
   press(m){ if (m === CELL[3] && D.i === 3){ ring(); return; } clearTimers(); release(CELL[3]); bloom(m, .72); drillPress(m); }},
  {id: 'the-silence', pal: 'ais', title: 'the silence',
   line: "stop playing for eight seconds and the room waits with you: the line withdraws and leaves one word.",
   enter(){ lesson(); },
-  press(m){ bloom(m, .72); drillPress(m); }},
+  press(m){ clearTimers(); bloom(m, .72); drillPress(m); }},
  {id: 'rogue', pal: 'ais', title: 'rogue',
   line: "play anything. the room steps back and only listens while your notes rise through it. a0 or the rogue button brings you back, and your place is kept.",
   enter(){
@@ -905,7 +905,7 @@ const STEPS = [
     setKeys({}); say(null);
     at(600, () => say('to here · goodnight'));
   },
-  press(m){ clearTimers(); bloom(m, .65); at(2200, () => say('to here · goodnight')); }}
+  press(m){ bloom(m, .65); }}
 ];
 const WAYIN = 1, ROGUE = 7, NIGHT = 8;
 /* the landing's lines, in order: the name, what the room is, the piece we play */
@@ -949,12 +949,12 @@ function hearIt(){
   CELL.forEach((m, k) => at(200 + k * 590, () => {
     setKeys(Object.assign({}, S.keys, {mac: [m]})); bloom(m, k === 3 ? .8 : .6, false); play(m, .55, k === 3);
   }));
-  at(200 + 4 * 590 + 600, () => setKeys(Object.assign({}, S.keys, {mac: []})));
+  at(200 + 4 * 590 + 600, () => { if (performance.now() > (S.shapeUntil || 0)) setKeys(Object.assign({}, S.keys, {mac: []})); });
 }
 function shape(){
   if (palName !== 'ais') return;
   setZones(true);
-  setKeys(Object.assign({}, S.keys, {mac: CELL.slice()}));
+  setKeys(Object.assign({}, S.keys, {mac: CELL.slice()})); S.shapeUntil = performance.now() + 2600;
   timers.push(setTimeout(() => setKeys(Object.assign({}, S.keys, {mac: []})), 2600));
 }
 function gesture(m){
@@ -985,7 +985,7 @@ function press(m, vel){
   if (!on && !explicitOff) setSnd(true);
   if (S.mode === 'here') expand('line', '', 700);       /* his key brings the room back */
   if (S.mode !== 'listening') still();
-  if (S.voice && S.mode === 'line') say(null);
+  if (S.voice && S.mode === 'line' && cur !== NIGHT) say(null);
   const st = STEPS[cur];
   if (!(st && st.plays && st.plays(m))) play(m, vel);
   if (gesture(m)){ bloom(m, .6); return; }
