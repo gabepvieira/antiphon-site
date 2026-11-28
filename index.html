@@ -89,10 +89,10 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 /* the wave: the room's centre line, drawn on the canvas; its words sit on it */
 .wavez{min-height:0}
 .voice,.big{position:absolute;left:0;right:0;top:50%;transform:translateY(-50%);margin:0;text-align:center;
-  pointer-events:none;transition:opacity .26s ease}
+  pointer-events:none}
 .voice,.big{font-family:var(--mono),ui-monospace,"SF Mono",Menlo,monospace;font-weight:700;font-style:normal;letter-spacing:-.03em}
 .voice{font-size:clamp(min(17px,5vw),min(1.25vw,2.3vh) + 5px,40px);color:var(--voice);line-height:1.3}
-.big{font-size:clamp(40px,min(3.4vw,6vh),120px);color:var(--ghost);line-height:1;opacity:0}
+.big{font-size:clamp(40px,min(3.4vw,6vh),120px);color:var(--ghost);line-height:1;opacity:.8}
 
 /* the keyboard: every key a real button; black keys solid, white keys a floor and a hairline */
 .kb{margin:0 calc(-1 * var(--pr)) 0 calc(-1 * var(--pl));user-select:none;-webkit-user-select:none;
@@ -151,7 +151,9 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 #next{color:var(--voice);padding:10px 0 10px 14px}
 
 .fade{transition:opacity .7s ease}
-@media (prefers-reduced-motion:reduce){.fade,.voice,.big{transition:none!important}}
+@media (prefers-reduced-motion:reduce){.fade{transition:none!important}}
+@property --gap{syntax:'<number>';inherits:false;initial-value:0}
+.voice .w,.big .w{display:inline-block;white-space:nowrap} .voice .ch,.big .ch{display:inline-block}
 /* shorter screens: smaller words, the legend in one row that keeps its height */
 @media (max-height:700px){
   .say p{font-size:var(--t0)}
@@ -190,8 +192,9 @@ noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);ma
       </section>
     </div>
     <div class="wavez" id="wavez">
-      <p class="voice" id="voice" aria-live="polite"></p>
-      <p class="big" id="big" aria-live="polite"></p>
+      <p class="voice" id="voice" aria-hidden="true"></p>
+      <p class="big" id="big" aria-hidden="true"></p>
+      <p class="vh" id="said" aria-live="polite"></p>
     </div>
     <div class="kb fade" id="kb">
       <div class="zones" id="zones" aria-hidden="true"></div>
@@ -554,16 +557,56 @@ function drawZones(){
   for (const x of edges){ const h = document.createElement('i'); h.className = 'zh'; h.style.left = (x - .5) + 'px'; keysEl.appendChild(h); }
 }
 
-function say(text, ms){
-  const v = $('voice');
+/* the voice's words come out of the wave and go back into it: the line opens where the word will
+   sit, then the letters unfold from the line, the middle first; leaving, they fold back into it,
+   the edges first, and the line closes over them. one motion for every word, here and listening
+   included; with reduced motion the words only fade */
+const WORD = {
+  voice: {open: 300, start: 100, unfold: 420, stagger: 20, fold: 240, foldStagger: 14, close: 280},
+  big: {open: 600, start: 240, unfold: 700, stagger: 60, fold: 420, foldStagger: 40, close: 420}
+};
+const EASE_IN = 'cubic-bezier(.2,.7,.2,1)', EASE_OUT = 'cubic-bezier(.4,0,.8,.4)';
+const gapNow = el => parseFloat(getComputedStyle(el).getPropertyValue('--gap')) || 0;
+const motionFor = ms => { S.wordUntil = Math.max(S.wordUntil || 0, performance.now() + ms); kick(); };
+function wordIn(el, text, T){
+  el._gen = (el._gen || 0) + 1;            /* any word still leaving this line no longer clears it */
+  el.textContent = '';
+  const chars = [];
+  text.split(' ').forEach((w, i) => {
+    if (i) el.appendChild(document.createTextNode(' '));
+    const ws = document.createElement('span'); ws.className = 'w';
+    for (const c of w){ const s = document.createElement('span'); s.className = 'ch'; s.textContent = c; ws.appendChild(s); chars.push(s); }
+    el.appendChild(ws);
+  });
+  const mid = (chars.length - 1) / 2, plain = rm();
+  el.animate([{'--gap': 1}], {duration: plain ? 0 : T.open, easing: EASE_IN, fill: 'forwards'});
+  chars.forEach((c, k) => c.animate(plain ? [{opacity: 0}, {opacity: 1}] : [{transform: 'scaleY(0)', opacity: 0}, {transform: 'scaleY(1)', opacity: 1}],
+    {duration: plain ? 200 : T.unfold, delay: plain ? 0 : T.start + Math.abs(k - mid) * T.stagger, easing: EASE_IN, fill: 'both'}));
+  motionFor(plain ? 220 : T.start + T.unfold + Math.ceil(mid) * T.stagger + 40);
+}
+/* swap: a word making way for the next folds faster and the line only half closes */
+function wordOut(el, T, swap){
+  const chars = [...el.querySelectorAll('.ch')], g = el._gen = (el._gen || 0) + 1;
+  if (!chars.length){ if (gapNow(el) > 0) el.animate([{'--gap': 0}], {duration: 0, fill: 'forwards'}); return Promise.resolve(); }
+  const mid = (chars.length - 1) / 2, far = Math.ceil(mid), plain = rm();
+  const fold = swap ? T.fold * .6 : T.fold, lag = swap ? T.foldStagger * .5 : T.foldStagger;
+  chars.forEach((c, k) => c.animate(plain ? [{opacity: 0}] : [{transform: 'scaleY(0)', opacity: 0}],
+    {duration: plain ? 150 : fold, delay: plain ? 0 : (far - Math.abs(k - mid)) * lag, easing: EASE_OUT, fill: 'forwards'}));
+  const closeAt = plain ? 150 : far * lag + fold * .6;
+  el.animate([{'--gap': swap ? .35 : 0}], {duration: plain ? 0 : T.close, delay: closeAt, easing: EASE_IN, fill: 'forwards'});
+  const total = plain ? 160 : swap ? far * lag + fold : closeAt + T.close;
+  motionFor(total + 40);
+  return new Promise(res => setTimeout(() => { if (el._gen === g) el.textContent = ''; res(); }, total));
+}
+let voiceGen = 0, bigGen = 0;
+function say(text){
   if (text && S.mode === 'here') expand('line', '', 700);      /* the room speaking ends the silence */
   if (text && S.mode !== 'listening') still();
+  if ((text || '') === S.voice) return;
   S.voice = text || '';
-  v.textContent = S.voice;
-  if (!text){ v.style.transition = 'none'; v.style.opacity = 0; kick(); return; }
-  if (rm() || !ms){ v.style.transition = 'none'; v.style.opacity = 1; kick(); return; }
-  v.style.transition = 'none'; v.style.opacity = 0; void v.offsetWidth;
-  v.style.transition = `opacity ${ms}ms ease`; v.style.opacity = 1; kick();
+  $('said').textContent = S.voice;
+  const el = $('voice'), gen = ++voiceGen;
+  wordOut(el, WORD.voice, !!S.voice).then(() => { if (gen === voiceGen && S.voice) wordIn(el, S.voice, WORD.voice); });
 }
 function bloom(m, vel, held){
   if (S.mode !== 'listening') still();
@@ -590,10 +633,9 @@ function expand(mode, word, ms){
   S.mode = mode;
   if (mode !== 'line'){ S.post = mode; say(null); }
   tweenTo('expand', mode === 'line' ? 0 : 1, ms);
-  const big = $('big');
-  big.textContent = word || '';
-  big.style.transitionDuration = (rm() ? 0 : ms) + 'ms';
-  big.style.opacity = word ? .8 : 0;
+  const big = $('big'), gen = ++bigGen;
+  wordOut(big, WORD.big, !!word).then(() => { if (gen === bigGen && word && S.mode === mode) wordIn(big, word, WORD.big); });
+  if (word) $('said').textContent = word;
   if (mode === 'line') setLight(LIT, ms);
   else setLight({room: .13, keys: .10}, ms);
 }
@@ -621,7 +663,7 @@ function frame(now){
     AL[t.key] = t.from + (t.to - t.from) * e; return k < 1;
   });
   draw(now);
-  const live = blooms.some(b => b.held || now - b.t0 < 4200) || tweens.length || palFrom || (S.mode !== 'line' && !rm());
+  const live = blooms.some(b => b.held || now - b.t0 < 4200) || tweens.length || palFrom || (S.mode !== 'line' && !rm()) || now < (S.wordUntil || 0);
   for (let i = blooms.length - 1; i >= 0; i--) if (!blooms[i].held && now - blooms[i].t0 > 4200 && !rm()) blooms.splice(i, 1);
   clearTimeout(idleT);
   if (live) kick();
@@ -644,12 +686,15 @@ function draw(now){
   const midY = (roomTop + roomBottom) / 2, amp = (roomBottom - roomTop) / 2 * .86;
   const ph = rm() ? 0 : now / 5200 * 2 * Math.PI, k1 = 2 * Math.PI / (W / 1.6);
   const yAt = x => Math.round((cy + grow * (midY - cy - amp * (.72 * Math.sin(k1 * x + ph) + .28 * Math.sin(k1 * 2.3 * x - ph * 1.3)))) / dp) * dp;
-  const boxOf = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(), s = stage.getBoundingClientRect();
-    return [b.left - s.left - 18, b.right - s.left + 18, b.top - s.top - 10, b.bottom - s.top + 10]; };
-  let box = null;
-  if (S.voice && +$('voice').style.opacity !== 0 && $('voice').firstChild) box = boxOf($('voice'));
-  else if (S.mode !== 'line' && $('big').firstChild && +$('big').style.opacity > 0) box = boxOf($('big'));
-  const inBox = (x, y) => box && x > box[0] && x < box[1] && y > box[2] && y < box[3];   /* the words stay whole */
+  const st = stage.getBoundingClientRect();
+  const gapOf = el => {
+    const g = gapNow(el); if (g < .01 || !el.firstChild) return null;
+    const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(), pb = el.getBoundingClientRect();
+    const cx = (b.left + b.right) / 2 - st.left, hw = (b.width / 2 + 18) * g;
+    return [cx - hw, cx + hw, pb.top - st.top - 10, pb.bottom - st.top + 10];
+  };
+  const boxes = [gapOf($('voice')), gapOf($('big'))].filter(Boolean);
+  const inBox = (x, y) => boxes.some(q => x > q[0] && x < q[1] && y > q[2] && y < q[3]);   /* the words stay whole */
   const lineA = AL.line * shine * (1 - gone), reachX = (1 - gone) * (W / 2 + dp);
   if (lineA > .01){
     ctx.globalAlpha = lineA; ctx.fillStyle = css(pal.dim);
@@ -771,7 +816,7 @@ const STEPS = [
   enter(){
     setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
     setKeys({doors: true, play: [M('e3')]}); say(null);
-    at(500, () => say('play any key. the room answers', 700));
+    at(500, () => say('play any key. the room answers'));
     [['a3', 1700], ['d4', 2300], ['a4', 2900]].forEach(([n, t]) => at(t, () => {
       if (rm()) return; const m = M(n); bloom(m, .55); play(m, .45); }));
   },
@@ -784,7 +829,7 @@ const STEPS = [
   enter(){
     D.i = 0; D.answers = []; say(null); expand('line', '', 0); setLight(LIT, 0); setZones(false);
     setCorner({calls: CELL, cur: -1, answers: [], shown: 0}); setKeys({});
-    at(250, () => say('listen first', 400));
+    at(250, () => say('listen first'));
     CELL.forEach((m, k) => at(900 + k * 590, () => {
       setCorner({calls: CELL, cur: -1, answers: [], shown: k + 1}); setKeys({mac: [m]});
       if (!rm()){ bloom(m, k === 3 ? .8 : .6, k === 3); play(m, .55, k === 3); }
@@ -843,7 +888,7 @@ const STEPS = [
   enter(){
     setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
     setKeys({}); say(null);
-    at(600, () => say('to here · goodnight', 900));
+    at(600, () => say('to here · goodnight'));
   },
   press(m){ bloom(m, .65); }}
 ];
@@ -861,8 +906,8 @@ function rogue(){
   clearTimers(); clearTimeout(stillT); expand('listening', 'listening', 1200);
 }
 function kept(){
-  clearTimers(); expand('line', '', 800); say('kept', 400);
-  timers.push(setTimeout(() => { say("let's continue", 400); drillShow(); }, 1800));
+  clearTimers(); expand('line', '', 800); say('kept');
+  timers.push(setTimeout(() => { say("let's continue"); drillShow(); }, 1800));
   still();
 }
 /* the last note held: the big bump, the wave holding it, then the phrase starts over */
