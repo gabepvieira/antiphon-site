@@ -633,57 +633,50 @@ function draw(now){
   const sz = Math.max(1.2, dp * .5);
   const ex = AL.expand;
   const hd = rel($('head')), roomTop = ex > .01 ? hd.y + hd.h + 8 : Math.max(hd.y, 0), roomBottom = kb.y + 2;
-  /* the line: dashes of six dots with a slow shine; the words sit on it, so it parts around them */
+  /* the one wave. at rest a line of dashes across the middle with a slow shine, the words sitting
+     on it. in listening the same line grows to fill the room and keeps moving with the notes; in
+     here it withdraws into the word and is gone */
   const shine = rm() ? 1 : .78 + .22 * Math.sin(now / 4200 * 2 * Math.PI);
-  let gap = null, box = null;
+  const grow = S.post === 'listening' ? ex : 0, gone = S.post === 'here' ? ex : 0;
+  const midY = (roomTop + roomBottom) / 2, amp = (roomBottom - roomTop) / 2 * .86;
+  const ph = rm() ? 0 : now / 5200 * 2 * Math.PI, k1 = 2 * Math.PI / (W / 1.6);
+  const yAt = x => Math.round((cy + grow * (midY - cy - amp * (.72 * Math.sin(k1 * x + ph) + .28 * Math.sin(k1 * 2.3 * x - ph * 1.3)))) / dp) * dp;
   const boxOf = el => { const r = document.createRange(); r.selectNodeContents(el); const b = r.getBoundingClientRect(), s = stage.getBoundingClientRect();
     return [b.left - s.left - 18, b.right - s.left + 18, b.top - s.top - 10, b.bottom - s.top + 10]; };
-  if (S.voice && +$('voice').style.opacity !== 0 && $('voice').firstChild){ box = boxOf($('voice')); gap = box; }
-  else if (S.mode !== 'line' && $('big').firstChild && +$('big').style.opacity > 0){ box = boxOf($('big')); gap = box; }
-  /* in here the line keeps only a faint shine, as deep as the ghost; in listening it stays alive, he is playing */
-  const lineA = AL.line * shine, deep = S.post === 'here' ? ex : 0;
+  let box = null;
+  if (S.voice && +$('voice').style.opacity !== 0 && $('voice').firstChild) box = boxOf($('voice'));
+  else if (S.mode !== 'line' && $('big').firstChild && +$('big').style.opacity > 0) box = boxOf($('big'));
+  const inBox = (x, y) => box && x > box[0] && x < box[1] && y > box[2] && y < box[3];   /* the words stay whole */
+  const lineA = AL.line * shine * (1 - gone), reachX = (1 - gone) * (W / 2 + dp);
   if (lineA > .01){
-    ctx.globalAlpha = lineA; ctx.fillStyle = css(pal.dim.map((v, i) => v + (pal.ghost[i] - v) * deep));
+    ctx.globalAlpha = lineA; ctx.fillStyle = css(pal.dim);
     for (let c = 0; c < cols; c++){
       if (c % 8 >= 6) continue;
       const x = col0 + c * dp;
-      if (gap && x > gap[0] && x < gap[1]) continue;
-      ctx.fillRect(x, cy - sz / 2, sz, sz);
+      if (Math.abs(x - W / 2) > reachX) continue;
+      const y = yAt(x);
+      if (inBox(x, y)) continue;
+      ctx.fillRect(x, y - sz / 2, sz, sz);
     }
   }
-  /* here and listening: the line swells into a slow outline that fills the room, in the ghost */
-  const midY = (roomTop + roomBottom) / 2;
-  if (ex > .01){
-    const amp = ex * (roomBottom - roomTop) / 2 * .86;
-    const ph = rm() ? 0 : now / (S.post === 'here' ? 9000 : 5200) * 2 * Math.PI;
-    ctx.globalAlpha = ex; ctx.fillStyle = css(pal.ghost);
-    const k1 = 2 * Math.PI / (W / 1.6);
-    for (let c = 0; c < cols; c++){
-      const x = col0 + c * dp;
-      const y = midY - amp * (.72 * Math.sin(k1 * x + ph) + .28 * Math.sin(k1 * 2.3 * x - ph * 1.3));
-      ctx.fillRect(x, Math.round(y / dp) * dp - sz / 2, sz, sz);
-    }
-  }
-  /* blooms: each note on the wave above its own key, as tall as it was pressed. near the line
-     they are the live wave; in listening they also rise through the room, past the line's reach,
-     in the ghost like the outline; in here (nobody plays) they stay in the ghost */
-  const near = Math.min(wz.h * .3, 90), gCol = css(pal.ghost), vCol = css(pal.voice);
+  /* blooms: each note rides the wave above its own key (or at its pitch's place, when its key is
+     off this screen), as tall as it was pressed */
+  const near = Math.min(wz.h * .3, 90);
+  ctx.fillStyle = css(S.mode === 'here' ? pal.ghost : pal.voice);
   for (const b of blooms){
-    const x = keyX(b.m); if (x == null) continue;
+    const x = keyX(b.m) ?? (b.m - 21) / 87 * W;
     const e = rm() ? .75 : env(now - b.t0, b.held);
     if (e < .02) continue;
-    const reach = S.mode === 'listening' ? Math.max(near, (roomBottom - roomTop) / 2 * ex) : near;
-    const half = Math.max(1, Math.round(Math.min(1, b.vel * 1.15) * e * reach / dp));
-    const c = Math.round((x - col0) / dp), core = Math.round(near / dp);
-    const live = Math.min(1, .35 + e);
-    for (let i = c - 1; i <= c + 1; i++) for (let r = -half; r <= half; r++){
-      const X = col0 + i * dp, Y = cy + r * dp;
-      if (Y < roomTop || Y > roomBottom) continue;
-      if (box && X > box[0] && X < box[1] && Y > box[2] && Y < box[3]) continue;   /* the words stay whole */
-      const deepDot = S.mode === 'here' || Math.abs(r) > core;
-      ctx.globalAlpha = deepDot ? 1 : live;
-      ctx.fillStyle = deepDot ? gCol : vCol;
-      ctx.fillRect(X, Y - sz / 2, sz, sz);
+    const half = Math.max(1, Math.round(Math.min(1, b.vel * 1.15) * e * near / dp));
+    const c = Math.round((x - col0) / dp);
+    ctx.globalAlpha = Math.min(1, .35 + e);
+    for (let i = c - 1; i <= c + 1; i++){
+      const X = col0 + i * dp, base = yAt(X);
+      for (let r = -half; r <= half; r++){
+        const Y = base + r * dp;
+        if (Y < roomTop || Y > roomBottom || inBox(X, Y)) continue;
+        ctx.fillRect(X, Y - sz / 2, sz, sz);
+      }
     }
   }
   ctx.globalAlpha = 1;
