@@ -22,7 +22,7 @@
 <meta property="og:image" content="https://antiphon.art/assets/og.png">
 <meta property="og:image:width" content="1200">
 <meta property="og:image:height" content="630">
-<meta property="og:image:alt" content="a dark room with a dotted line across the middle above a piano keyboard">
+<meta property="og:image:alt" content="a dark room with a dotted line across the middle and the word antiphon on it">
 <meta name="twitter:card" content="summary_large_image">
 <meta name="twitter:title" content="antiphon · a room that teaches you piano">
 <meta name="twitter:description" content="a room in the terminal that teaches you piano on a real piano. walk through it in eight screens.">
@@ -54,7 +54,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
   clip:rect(0 0 0 0);clip-path:inset(50%);white-space:nowrap;border:0}
 
 /* the walk: one room pinned in place; each scroll step lands on one idea and the room redraws */
-.walk{position:relative;height:calc(8 * 100vh);height:calc(8 * 100svh)}
+.walk{position:relative;height:calc(9 * 100vh);height:calc(9 * 100svh)}   /* one screen per snap: the landing and eight steps */
 .snaps{position:absolute;inset:0;pointer-events:none}
 .snap{height:100vh;height:100svh;scroll-snap-align:start;scroll-snap-stop:always}
 .stage{position:sticky;top:0;height:100vh;height:100svh;overflow:hidden;background:var(--field);
@@ -153,6 +153,12 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 .fade{transition:opacity .7s ease}
 @media (prefers-reduced-motion:reduce){.fade{transition:none!important}}
 @property --gap{syntax:'<number>';inherits:false;initial-value:0}
+/* the landing: the wave alone, the voice introducing the room, then a quiet cue to scroll */
+.stage.landing #home,.stage.landing #corner,.stage.landing #say,.stage.landing #legend,.stage.landing #kb,
+.stage.landing #song,.stage.landing #nav{opacity:0!important;pointer-events:none}
+.stage>.cue{position:absolute;left:0;right:0;bottom:calc(var(--pb) + 20px);margin:0;text-align:center;font-size:var(--t0);
+  color:var(--dim);opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+.stage.landing .cue.on{opacity:1}
 .voice .w,.big .w{display:inline-block;white-space:nowrap} .voice .ch,.big .ch{display:inline-block}
 /* shorter screens: smaller words, the legend in one row that keeps its height */
 @media (max-height:700px){
@@ -196,6 +202,7 @@ noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);ma
       <p class="big" id="big" aria-hidden="true"></p>
       <p class="vh" id="said" aria-live="polite"></p>
     </div>
+    <p class="cue" id="cue" aria-hidden="true">scroll ↓</p>
     <div class="kb fade" id="kb">
       <div class="zones" id="zones" aria-hidden="true"></div>
       <div class="keys" id="keys" role="group" aria-label="piano keys"></div>
@@ -213,6 +220,7 @@ noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);ma
     </footer>
   </main>
   <div class="snaps" aria-hidden="true">
+    <div class="snap" id="welcome"></div>
     <div class="snap" id="the-way-in"></div><div class="snap" id="the-beginning"></div>
     <div class="snap" id="the-drill"></div><div class="snap" id="a-wrong-note"></div>
     <div class="snap" id="the-ring"></div><div class="snap" id="the-silence"></div>
@@ -811,6 +819,14 @@ function still(){
 }
 
 const STEPS = [
+ {id: 'welcome', pal: 'hall', title: '', line: '', landing: true,
+  enter(){
+    setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
+    setKeys({}); say(null); $('cue').classList.remove('on');
+    INTRO.forEach((l, k) => timers.push(setTimeout(() => say(l), 700 + k * 3300)));
+    timers.push(setTimeout(() => $('cue').classList.add('on'), 700 + (INTRO.length - 1) * 3300 + 1200));
+  },
+  press(m){ bloom(m, .7); }},
  {id: 'the-way-in', pal: 'hall', title: 'the way in',
   line: "antiphon is a room in your terminal that listens to a real piano. the line in the middle is its voice: play a key and it answers. e3 opens the song.",
   enter(){
@@ -822,7 +838,7 @@ const STEPS = [
   },
   press(m){
     bloom(m, .7);
-    if (m === M('e3')) timers.push(setTimeout(() => go(1), 650));
+    if (m === M('e3')) timers.push(setTimeout(() => go(WAYIN + 1), 650));
   }},
  {id: 'the-beginning', pal: 'ais', title: 'the beginning',
   line: "first it plays the phrase for you and writes it top left, one mark per note, at its height. then it lights the first key and names the finger.",
@@ -892,7 +908,10 @@ const STEPS = [
   },
   press(m){ bloom(m, .65); }}
 ];
-const ROGUE = 6, NIGHT = 7;
+const WAYIN = 1, ROGUE = 7, NIGHT = 8;
+/* the landing's lines, in order: the name, what the room is, the piece we play */
+const INTRO = ['antiphon', 'a room that teaches you piano', 'this is aisatsana, by aphex twin',
+  'beautiful, calm, delicate', 'the one we practice here', 'antiphon'];
 /* rogue's demo: the bloom from aisatsana [102], bars 23 to 25 of the transcription (1:43.5 to 1:54.7
    of the record), in its own time: the peak with b5 and g5, the extra c4 and its ring, then the
    bloom thinned to its bones. steps in sixteenths at 51 quarters a minute */
@@ -980,9 +999,10 @@ function enter(i){
   clearTimers(); blooms.length = 0; tweens = []; AL.expand = 0; AL.line = 1; S.mode = 'line'; S.tutor = false;
   cur = i; const st = STEPS[i];
   setPalette(st.pal, false);
-  $('num').textContent = i + 1; $('ttl').textContent = st.title; $('line').textContent = st.line;
-  $('count').textContent = `${i + 1} / ${STEPS.length}`;
-  $('legend').classList.toggle('way', i === 0); $('legend').classList.toggle('hall', st.pal === 'hall');
+  stage.classList.toggle('landing', !!st.landing);
+  $('num').textContent = i; $('ttl').textContent = st.title; $('line').textContent = st.line;
+  $('count').textContent = `${i} / ${STEPS.length - 1}`;
+  $('legend').classList.toggle('way', i === WAYIN); $('legend').classList.toggle('hall', st.pal === 'hall');
   $('song').innerHTML = st.pal === 'ais' ? 'aisatsana [102]<span class="by"> · aphex twin</span>' : '';
   const last = i === STEPS.length - 1;
   $('next').textContent = last ? 'from the top ↑' : 'next ↓';
