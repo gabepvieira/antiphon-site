@@ -178,13 +178,13 @@ noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);ma
 <div class="walk" id="walk">
   <main class="stage" id="stage">
     <canvas id="dots" aria-hidden="true"></canvas>
-    <header class="top">
+    <header class="top fade" id="top">
       <a href="#the-way-in" id="home">antiphon</a>
       <button id="snd" type="button" aria-pressed="false">sound off</button>
     </header>
     <div class="head" id="head">
       <div class="corner fade" id="corner" aria-hidden="true"><svg id="csvg"></svg></div>
-      <section class="say" aria-live="polite" aria-atomic="true">
+      <section class="say fade" id="say" aria-live="polite" aria-atomic="true">
         <h2><span id="num">1</span><b id="ttl">the way in</b></h2>
         <p id="line"></p>
       </section>
@@ -206,7 +206,7 @@ noscript p{position:fixed;left:16px;right:16px;bottom:24px;color:var(--voice);ma
     </div>
     <footer class="foot">
       <span class="fade" id="song"></span>
-      <span class="nav"><span id="count">1 / 8</span><button id="next" type="button">next ↓</button></span>
+      <span class="nav fade" id="nav"><span id="count">1 / 8</span><button id="next" type="button">next ↓</button></span>
     </footer>
   </main>
   <div class="snaps" aria-hidden="true">
@@ -576,21 +576,23 @@ function release(m){
 function setLight(o, ms){
   const d = rm() ? 0 : ms;
   const set = (id, v) => { const el = $(id); el.style.transitionDuration = d + 'ms'; el.style.opacity = v; };
-  set('corner', o.corner); set('kb', o.keys); set('legend', o.keys); set('song', o.song);
+  ['top', 'corner', 'say', 'song', 'nav'].forEach(id => set(id, o.room));
+  set('kb', o.keys); set('legend', o.keys);
 }
-const LIT = {corner: 1, keys: 1, song: 1};
+const LIT = {room: 1, keys: 1};
 /* here and listening: the wave expands to fill the room and the word sits inside it, in the
-   ghost of the room's colours; the song line .13, the keys and legend .10, the corner gone */
+   ghost of the room's colours; everything else dims and nothing hides: the words and the corner
+   to .13, the keys and legend to .10 */
 function expand(mode, word, ms){
   S.mode = mode;
-  if (mode !== 'line') S.post = mode;
+  if (mode !== 'line'){ S.post = mode; say(null); }
   tweenTo('expand', mode === 'line' ? 0 : 1, ms);
   const big = $('big');
   big.textContent = word || '';
   big.style.transitionDuration = (rm() ? 0 : ms) + 'ms';
-  big.style.opacity = word ? 1 : 0;
+  big.style.opacity = word ? .8 : 0;
   if (mode === 'line') setLight(LIT, ms);
-  else setLight({corner: 0, keys: .10, song: .13}, ms);
+  else setLight({room: .13, keys: .10}, ms);
 }
 
 /* ── the canvas: the wave, its blooms, and the room it can fill ── */
@@ -737,9 +739,18 @@ function wrong(m, t, auto){
     timers.push(setTimeout(() => drillShow(), 1600));
   }, rm() ? 0 : 2200));
 }
-function lesson(){
-  D.i = 0; D.answers = []; D.missed = false; say(null); expand('line', '', 0); setLight(LIT, 0); setZones(true);
-  setKeys({press: null}); drillShow();
+function lesson(){ D.i = 0; D.answers = []; D.missed = false; lessonView(); }
+function lessonView(){
+  say(null); expand('line', '', 0); setLight(LIT, 0); setZones(true); setKeys({press: null}); drillShow();
+}
+/* stillness: thirty seconds without a key and the room says here (DESIGN §5); his next key
+   brings it back. the silence step shows it sooner */
+let stillT = 0;
+const SILENCE = 5, STILL = 30000, STILL_SHOWN = 6000;
+function still(){
+  clearTimeout(stillT);
+  if (cur < 0 || STEPS[cur].pal !== 'ais') return;
+  stillT = setTimeout(() => { if (S.mode === 'line') expand('here', 'here', 1200); }, cur === SILENCE ? STILL_SHOWN : STILL);
 }
 
 const STEPS = [
@@ -801,17 +812,13 @@ const STEPS = [
   plays: m => m === CELL[3],
   press(m){ if (m === CELL[3]) ring(); else { bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); } }},
  {id: 'the-silence', pal: 'ais', title: 'the silence',
-  line: "stop, and the room waits with you. the line slowly fills the room and says one word.",
-  enter(){ lesson(); at(1400, () => expand('here', 'here', 1200)); },
-  press(m){
-    clearTimers(); bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m}));
-    expand('line', '', 700);
-    timers.push(setTimeout(() => expand('here', 'here', 1200), 4200));
-  }},
+  line: "stop playing for thirty seconds and the room waits with you. the line slowly fills the room and says one word.",
+  enter(){ lesson(); },
+  press(m){ bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); }},
  {id: 'rogue', pal: 'ais', title: 'rogue',
-  line: "play anything. the room steps back and only listens, and your notes rise through it. come back and your place is kept.",
+  line: "play anything. the room steps back and only listens while your notes rise through it. a0 brings you back, and your place is kept.",
   enter(){
-    lesson();
+    lessonView();
     at(900, () => expand('listening', 'listening', 1200));
     if (rm()){ [M('c4'), M('e4'), M('g3'), M('c3')].forEach((m, k) => bloom(m, .5 + k * .12)); return; }
     const phrase = [['c3',.0,.55],['g3',.42,.5],['c4',.84,.7],['e4',1.26,.8],['d4',1.9,.6],['c4',2.3,.55],
@@ -820,7 +827,7 @@ const STEPS = [
     phrase.forEach(([n, t, v]) => at(1500 + t * 1000, () => { const m = M(n); bloom(m, v); play(m, v * .8); }));
     at(10400, kept);
   },
-  press(m){ bloom(m, .75); }},
+  press(m){ if (S.mode === 'listening'){ bloom(m, .75); return; } clearTimers(); bloom(m, .72); drillPress(m); }},
  {id: 'the-goodnight', pal: 'hall', title: 'the goodnight',
   line: "no streaks, no scores, no guilt. it says goodnight, and the song waits where you left it.",
   enter(){
@@ -831,7 +838,17 @@ const STEPS = [
   press(m){ bloom(m, .65); }}
 ];
 const ROGUE = 6, NIGHT = 7;
-function kept(){ expand('line', '', 800); say('kept', 400); }
+/* a0 a0 a0: the room steps back and only listens; one a0 brings it back, it says kept, and the
+   lesson stands where he left it */
+function rogue(){
+  if (cur !== ROGUE){ go(ROGUE); return; }
+  clearTimers(); clearTimeout(stillT); expand('listening', 'listening', 1200);
+}
+function kept(){
+  clearTimers(); expand('line', '', 800); say('kept', 400);
+  timers.push(setTimeout(() => { say("let's continue", 400); drillShow(); }, 1800));
+  still();
+}
 /* the last note held: the big bump, the wave holding it, then the phrase starts over */
 function ring(){
   const m = CELL[3];
@@ -861,11 +878,11 @@ function gesture(m){
   if (m === GEST.hear){ hearIt(); return true; }
   if (m === GEST.shape){ shape(); return true; }
   if (m === GEST.rogue || m === GEST.night){
-    if (m === GEST.rogue && cur === ROGUE && S.mode === 'listening'){ clearTimers(); kept(); return true; }
+    if (m === GEST.rogue && S.mode === 'listening'){ kept(); return true; }
     const now = performance.now();
     if (tri.m === m && now - tri.t < 1800) tri.n++; else { tri.m = m; tri.n = 1; }
     tri.t = now;
-    if (tri.n >= 3){ tri.n = 0; go(m === GEST.rogue ? ROGUE : NIGHT); }
+    if (tri.n >= 3){ tri.n = 0; if (m === GEST.rogue) rogue(); else go(NIGHT); }
     return true;
   }
   return false;
@@ -876,11 +893,14 @@ $('legend').addEventListener('click', e => {
   if (g === 'walk'){ press(M('e3'), .7); return; }
   if ((g === 'hear' || g === 'walk') && !on && !explicitOff) setSnd(true);
   if (g === 'hear') hearIt(); else if (g === 'shape') shape();
-  else if (g === 'rogue'){ if (cur === ROGUE && S.mode === 'listening'){ clearTimers(); kept(); } else go(ROGUE); }
+  else if (g === 'rogue'){ if (S.mode === 'listening') kept(); else rogue(); }
   else if (g === 'night') go(NIGHT);
+  if (S.mode !== 'listening') still();
 });
 function press(m, vel){
   if (!on && !explicitOff) setSnd(true);
+  if (S.mode === 'here') expand('line', '', 700);       /* his key brings the room back */
+  if (S.mode !== 'listening') still();
   if (S.voice && S.mode === 'line') say(null);
   const st = STEPS[cur];
   if (!(st && st.plays && st.plays(m))) play(m, vel);
@@ -906,9 +926,7 @@ function enter(i){
   const last = i === STEPS.length - 1;
   $('next').textContent = last ? 'from the top ↑' : 'next ↓';
   $('next').setAttribute('aria-label', last ? 'back to the first screen' : 'next screen');
-  st.enter();
-  const want = i ? '#' + st.id : location.pathname + location.search;
-  if ((i ? location.hash : '') !== (i ? want : '') || (!i && location.hash)) history.replaceState(null, '', want);
+  st.enter(); still();
   kick();
 }
 function go(i){
@@ -933,11 +951,20 @@ document.addEventListener('visibilitychange', () => { if (!document.hidden) kick
 
 window.__antiphon = {go: i => { cur = -1; enter(i); }, step: () => cur, state: () => ({cur, on, plays, mode: S.mode, ac: ac ? ac.state : 'none', blooms: blooms.length})};
 
-/* boot */
+/* boot: always from the top, unless a link names a step; that name is then dropped, so a reload
+   starts the walk again */
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
 layout();
 const fromHash = STEPS.findIndex(s => '#' + s.id === location.hash);
-enter(fromHash >= 0 ? fromHash : stepFromScroll());
+if (location.hash) history.replaceState(null, '', location.pathname + location.search);
+if (fromHash < 1) scrollTo(0, 0);
+enter(fromHash >= 0 ? fromHash : 0);
 if (fromHash > 0) requestAnimationFrame(() => snaps[fromHash].scrollIntoView({block: 'start'}));
+addEventListener('hashchange', () => {
+  const i = STEPS.findIndex(s => '#' + s.id === location.hash);
+  history.replaceState(null, '', location.pathname + location.search);
+  if (i >= 0) go(i);
+});
 document.fonts && document.fonts.ready.then(() => { drawCorner(); kick(); });
 })();
 </script>
