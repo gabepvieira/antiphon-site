@@ -556,6 +556,8 @@ function drawZones(){
 
 function say(text, ms){
   const v = $('voice');
+  if (text && S.mode === 'here') expand('line', '', 700);      /* the room speaking ends the silence */
+  if (text && S.mode !== 'listening') still();
   S.voice = text || '';
   v.textContent = S.voice;
   if (!text){ v.style.transition = 'none'; v.style.opacity = 0; kick(); return; }
@@ -564,6 +566,7 @@ function say(text, ms){
   v.style.transition = `opacity ${ms}ms ease`; v.style.opacity = 1; kick();
 }
 function bloom(m, vel, held){
+  if (S.mode !== 'listening') still();
   blooms.push({m, vel, held: !!held, t0: performance.now()});
   if (blooms.length > 48) blooms.shift();
   kick();
@@ -702,6 +705,19 @@ function answer(pressed, target){
   if (Math.max(1, d) === 1) return 'almost. the one on the side';
   return `${nm(target)} is to the ${target < pressed ? 'left' : 'right'}`;
 }
+/* right notes get a line that fits the moment, never the same one twice in a row */
+const RIGHT = {
+  first: ['good start', 'there you go', 'right there'],
+  found: ['yes', 'there it is', "that's the one", 'found it'],
+  run: ['keep going', "you're in it", 'steady hands'],
+  phrase: ["that's the phrase", 'the whole phrase', 'all four, in order', "that's it"]
+};
+let lastLine = '';
+const lastOf = {};
+function pick(kind){
+  const set = RIGHT[kind].filter(l => l !== lastLine && l !== lastOf[kind]);
+  return (lastLine = lastOf[kind] = set[Math.floor(Math.random() * set.length)]);
+}
 /* a drill the visitor can join: right keys move on, a wrong one is answered in geography */
 const D = {i: 0, answers: [], missed: false};
 function drillShow(live){
@@ -712,8 +728,11 @@ function drillPress(m){
   if (D.i >= CELL.length){ D.i = 0; D.answers = []; }
   const t = CELL[D.i];
   if (m === t){
-    D.answers = D.answers.slice(0, D.i); D.answers.push(m); D.i++; say(D.missed ? 'yes' : null); D.missed = false;
-    if (D.i >= CELL.length){ drillShow(true); timers.push(setTimeout(() => { D.i = 0; D.answers = []; say("that's it"); drillShow(); }, 900)); return; }
+    D.answers = D.answers.slice(0, D.i); D.answers.push(m); D.i++;
+    const done = D.i >= CELL.length;
+    const kind = D.missed ? 'found' : done ? null : D.i === 1 ? 'first' : D.i === 3 ? 'run' : null;
+    say(kind ? pick(kind) : null); D.missed = false;
+    if (done){ drillShow(true); timers.push(setTimeout(() => { D.i = 0; D.answers = []; say(pick('phrase')); drillShow(); }, 900)); return; }
     drillShow(true);
     timers.push(setTimeout(() => drillShow(false), 700));
   } else { wrong(m, t); return; }
@@ -736,14 +755,14 @@ function lesson(){ D.i = 0; D.answers = []; D.missed = false; lessonView(); }
 function lessonView(){
   say(null); expand('line', '', 0); setLight(LIT, 0); setZones(true); setKeys({press: null}); drillShow();
 }
-/* stillness: thirty seconds without a key and the room says here (DESIGN §5); his next key
-   brings it back. the silence step shows it sooner */
+/* stillness: eight seconds with no key, no note and no word, and the room says here (the site's
+   number; the room itself waits thirty, DESIGN §5). the next key brings it back */
 let stillT = 0;
-const SILENCE = 5, STILL = 30000, STILL_SHOWN = 6000;
+const STILL = 8000;
 function still(){
   clearTimeout(stillT);
   if (cur < 0 || STEPS[cur].pal !== 'ais') return;
-  stillT = setTimeout(() => { if (S.mode === 'line') expand('here', 'here', 1200); }, cur === SILENCE ? STILL_SHOWN : STILL);
+  stillT = setTimeout(() => { if (S.mode === 'line') expand('here', 'here', 1200); }, STILL);
 }
 
 const STEPS = [
@@ -805,7 +824,7 @@ const STEPS = [
   plays: m => m === CELL[3],
   press(m){ if (m === CELL[3]) ring(); else { bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); } }},
  {id: 'the-silence', pal: 'ais', title: 'the silence',
-  line: "stop playing for thirty seconds and the room waits with you. the line slowly fills the room and says one word.",
+  line: "stop playing for eight seconds and the room waits with you: the line withdraws and leaves one word.",
   enter(){ lesson(); },
   press(m){ bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); }},
  {id: 'rogue', pal: 'ais', title: 'rogue',
@@ -813,12 +832,10 @@ const STEPS = [
   enter(){
     lessonView();
     at(900, () => expand('listening', 'listening', 1200));
-    if (rm()){ [M('c4'), M('e4'), M('g3'), M('c3')].forEach((m, k) => bloom(m, .5 + k * .12)); return; }
-    const phrase = [['c3',.0,.55],['g3',.42,.5],['c4',.84,.7],['e4',1.26,.8],['d4',1.9,.6],['c4',2.3,.55],
-      ['a3',2.75,.62],['g3',3.2,.5],['e3',3.9,.7],['g3',4.3,.5],['c4',4.7,.62],['d4',5.1,.7],['e4',5.5,.9],
-      ['c4',6.3,.55],['g3',6.7,.45],['c3',7.2,.72]];
-    phrase.forEach(([n, t, v]) => at(1500 + t * 1000, () => { const m = M(n); bloom(m, v); play(m, v * .8); }));
-    at(10400, kept);
+    if (rm()){ ['e3', 'c4', 'e5', 'b5'].forEach((n, k) => bloom(M(n), .5 + k * .08)); return; }
+    BLOOM.forEach(([k, notes]) => at(1500 + k * SIXTEENTH, () => notes.split(' ').forEach(n => {
+      const m = M(n), v = n === 'b5' || n === 'g5' ? .72 : m >= M('g4') ? .62 : .5; bloom(m, v); play(m, v * .8); })));
+    at(1500 + 38 * SIXTEENTH + 2200, kept);
   },
   press(m){ if (S.mode === 'listening'){ bloom(m, .75); return; } clearTimers(); bloom(m, .72); drillPress(m); }},
  {id: 'the-goodnight', pal: 'hall', title: 'the goodnight',
@@ -831,6 +848,12 @@ const STEPS = [
   press(m){ bloom(m, .65); }}
 ];
 const ROGUE = 6, NIGHT = 7;
+/* rogue's demo: the bloom from aisatsana [102], bars 23 to 25 of the transcription (1:43.5 to 1:54.7
+   of the record), in its own time: the peak with b5 and g5, the extra c4 and its ring, then the
+   bloom thinned to its bones. steps in sixteenths at 51 quarters a minute */
+const SIXTEENTH = 60000 / 51 / 4;
+const BLOOM = [[0, 'e3 e4'], [1, 'g4'], [2, 'g3 e4 a4'], [3, 'b4'], [4, 'c3 d4 c5'], [6, 'e3 c4 e5'], [8, 'b3 b5'],
+  [10, 'g5'], [14, 'c4'], [32, 'e3 e4'], [33, 'g4'], [34, 'g3 a4'], [35, 'b4'], [36, 'c3 c5'], [38, 'e3 e5']];
 /* a0 a0 a0: the room steps back and only listens; one a0 brings it back, it says kept, and the
    lesson stands where he left it */
 function rogue(){
@@ -850,7 +873,7 @@ function ring(){
   setCorner({calls: CELL, cur: 3, answers: CELL.slice(), live: true});
   setKeys({play: [m], press: m});
   bloom(m, .86, !rm()); play(m, .7, true);
-  if (!rm()) timers.push(setTimeout(() => { release(m); D.i = 0; D.answers = []; setKeys({press: null}); say("that's it"); drillShow(); }, 7650));
+  if (!rm()) timers.push(setTimeout(() => { release(m); D.i = 0; D.answers = []; setKeys({press: null}); say(pick('phrase')); drillShow(); }, 7650));
 }
 let tri = {m: null, n: 0, t: 0};
 function hearIt(){
