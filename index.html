@@ -157,7 +157,7 @@ button{font:inherit;color:inherit;background:none;border:0;padding:0;margin:0;cu
 .stage.landing #home,.stage.landing #corner,.stage.landing #say,.stage.landing #legend,.stage.landing #kb,
 .stage.landing #song,.stage.landing #nav{opacity:0!important;pointer-events:none}
 .stage>.cue{position:absolute;left:0;right:0;bottom:calc(var(--pb) + 20px);margin:0;text-align:center;font-size:var(--t0);
-  color:var(--dim);opacity:0;transition:opacity 1.2s ease;pointer-events:none}
+  color:var(--voice);opacity:0;transition:opacity 1.2s ease;pointer-events:none}
 .stage.landing .cue.on{opacity:1}
 .voice .w,.big .w{display:inline-block;white-space:nowrap} .voice .ch,.big .ch{display:inline-block}
 /* shorter screens: smaller words, the legend in one row that keeps its height */
@@ -672,7 +672,7 @@ function frame(now){
   });
   draw(now);
   const live = blooms.some(b => b.held || now - b.t0 < 4200) || tweens.length || palFrom || (S.mode !== 'line' && !rm()) || now < (S.wordUntil || 0);
-  for (let i = blooms.length - 1; i >= 0; i--) if (!blooms[i].held && now - blooms[i].t0 > 4200 && !rm()) blooms.splice(i, 1);
+  for (let i = blooms.length - 1; i >= 0; i--) if (!blooms[i].held && now - blooms[i].t0 > 4200) blooms.splice(i, 1);
   clearTimeout(idleT);
   if (live) kick();
   else if (!rm() && !document.hidden) idleT = setTimeout(kick, 70);   /* the idle shine, ~4.2 s */
@@ -721,7 +721,7 @@ function draw(now){
   ctx.fillStyle = css(S.mode === 'here' ? pal.ghost : pal.voice);
   for (const b of blooms){
     const x = keyX(b.m) ?? (b.m - 21) / 87 * W;
-    const e = rm() ? .75 : env(now - b.t0, b.held);
+    const e = rm() ? (b.held || now - b.t0 < 900 ? .75 : 0) : env(now - b.t0, b.held);   /* still: on, then gone */
     if (e < .02) continue;
     const half = Math.max(1, Math.round(Math.min(1, b.vel * 1.15) * e * near / dp));
     const c = Math.round((x - col0) / dp);
@@ -740,7 +740,7 @@ function draw(now){
 
 /* ── the walk ── */
 let timers = [], cur = -1, explicitOff = false;
-const at = (ms, fn) => { if (rm()) fn(); else timers.push(setTimeout(fn, ms)); };
+const at = (ms, fn) => timers.push(setTimeout(fn, ms));
 const clearTimers = () => { timers.forEach(clearTimeout); timers = []; };
 const CELL = ['e3', 'g3', 'c3', 'c4'].map(M);       /* aisatsana's first phrase, the left hand */
 /* the answer to a wrong key, graded by how far it was: the right note in another octave, the key
@@ -791,18 +791,17 @@ function drillPress(m){
   } else { wrong(m, t); return; }
   setKeys(Object.assign({}, S.keys, {press: m}));
 }
-function wrong(m, t, auto){
+function wrong(m, t){
   D.answers = D.answers.slice(0, D.i).concat(m);
   setCorner({calls: CELL, cur: D.i, answers: D.answers.slice(), live: true});
   setKeys({play: [t], press: m});
   const line = answer(m, t); say(line); D.missed = true;
-  if (auto && rm()) return;
   timers.push(setTimeout(() => {          /* then the room starts the phrase over */
-    D.i = 0; D.answers = [];
+    D.i = 0; D.answers = []; setKeys({});
     setCorner({calls: CELL, cur: 0, answers: [], shown: 0});
     say(line.startsWith('almost') ? "almost. let's try one more time" : "let's try one more time");
     timers.push(setTimeout(() => drillShow(), 1600));
-  }, rm() ? 0 : 2200));
+  }, 2200));
 }
 function lesson(){ D.i = 0; D.answers = []; D.missed = false; lessonView(); }
 function lessonView(){
@@ -824,7 +823,7 @@ const STEPS = [
     setCorner({calls: [], cur: -1, answers: []}); setZones(false); expand('line', '', 0); setLight(LIT, 0);
     setKeys({}); say(null); $('cue').classList.remove('on');
     INTRO.forEach((l, k) => timers.push(setTimeout(() => say(l), 700 + k * 3300)));
-    timers.push(setTimeout(() => $('cue').classList.add('on'), 700 + (INTRO.length - 1) * 3300 + 1200));
+    timers.push(setTimeout(() => $('cue').classList.add('on'), 700 + 3300 + 1200));
   },
   press(m){ bloom(m, .7); }},
  {id: 'the-way-in', pal: 'hall', title: 'the way in',
@@ -834,7 +833,7 @@ const STEPS = [
     setKeys({doors: true, play: [M('e3')]}); say(null);
     at(500, () => say('play any key. the room answers'));
     [['a3', 1700], ['d4', 2300], ['a4', 2900]].forEach(([n, t]) => at(t, () => {
-      if (rm()) return; const m = M(n); bloom(m, .55); play(m, .45); }));
+      const m = M(n); bloom(m, .55); play(m, .45); }));
   },
   press(m){
     bloom(m, .7);
@@ -848,7 +847,7 @@ const STEPS = [
     at(250, () => say('listen first'));
     CELL.forEach((m, k) => at(900 + k * 590, () => {
       setCorner({calls: CELL, cur: -1, answers: [], shown: k + 1}); setKeys({mac: [m]});
-      if (!rm()){ bloom(m, k === 3 ? .8 : .6, k === 3); play(m, .55, k === 3); }
+      bloom(m, k === 3 ? .8 : .6, k === 3); play(m, .55, k === 3);
     }));
     at(900 + 3 * 590 + 1300, () => { release(CELL[3]); setKeys({}); });
     at(900 + 3 * 590 + 2100, () => {
@@ -864,8 +863,8 @@ const STEPS = [
     lesson();
     [0, 1, 2].forEach(k => at(1000 + k * 900, () => {
       const m = CELL[k]; D.answers.push(m); D.i = k + 1; drillShow(true); setKeys(Object.assign({}, S.keys, {press: m}));
-      if (!rm()) timers.push(setTimeout(() => { if (D.i === k + 1) drillShow(false); }, 700));
-      if (!rm()){ bloom(m, .72); play(m, .62); }
+      timers.push(setTimeout(() => { if (D.i === k + 1) drillShow(false); }, 700));
+      bloom(m, .72); play(m, .62);
     }));
   },
   press(m){ clearTimers(); bloom(m, .72); drillPress(m); }},
@@ -873,7 +872,7 @@ const STEPS = [
   line: "a wrong key never gets a verdict. the room tells you how near you were or where to find the key, then starts the phrase again.",
   enter(){
     lesson(); D.i = 2; D.answers = [CELL[0], CELL[1]]; drillShow();
-    at(1100, () => { const m = M('d3'); if (!rm()){ bloom(m, .7); play(m, .6); } wrong(m, CELL[2], true); });
+    at(1100, () => { const m = M('d3'); bloom(m, .7); play(m, .6); wrong(m, CELL[2]); });
   },
   press(m){ clearTimers(); bloom(m, .72); drillPress(m); }},
  {id: 'the-ring', pal: 'ais', title: 'the ring',
@@ -883,17 +882,17 @@ const STEPS = [
     at(1500, () => ring());
   },
   plays: m => m === CELL[3],
-  press(m){ if (m === CELL[3]) ring(); else { bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); } }},
+  press(m){ if (m === CELL[3] && D.i === 3){ ring(); return; } clearTimers(); release(CELL[3]); bloom(m, .72); drillPress(m); }},
  {id: 'the-silence', pal: 'ais', title: 'the silence',
   line: "stop playing for eight seconds and the room waits with you: the line withdraws and leaves one word.",
   enter(){ lesson(); },
-  press(m){ bloom(m, .7); setKeys(Object.assign({}, S.keys, {press: m})); }},
+  press(m){ bloom(m, .72); drillPress(m); }},
  {id: 'rogue', pal: 'ais', title: 'rogue',
-  line: "play anything. the room steps back and only listens while your notes rise through it. a0 brings you back, and your place is kept.",
+  line: "play anything. the room steps back and only listens while your notes rise through it. a0 or the rogue button brings you back, and your place is kept.",
   enter(){
+    if (S.held){ Object.assign(D, S.held); S.held = null; }
     lessonView();
     at(900, () => expand('listening', 'listening', 1200));
-    if (rm()){ ['e3', 'c4', 'e5', 'b5'].forEach((n, k) => bloom(M(n), .5 + k * .08)); return; }
     BLOOM.forEach(([k, notes]) => at(1500 + k * SIXTEENTH, () => notes.split(' ').forEach(n => {
       const m = M(n), v = n === 'b5' || n === 'g5' ? .72 : m >= M('g4') ? .62 : .5; bloom(m, v); play(m, v * .8); })));
     at(1500 + 38 * SIXTEENTH + 2200, kept);
@@ -906,7 +905,7 @@ const STEPS = [
     setKeys({}); say(null);
     at(600, () => say('to here · goodnight'));
   },
-  press(m){ bloom(m, .65); }}
+  press(m){ clearTimers(); bloom(m, .65); at(2200, () => say('to here · goodnight')); }}
 ];
 const WAYIN = 1, ROGUE = 7, NIGHT = 8;
 /* the landing's lines, in order: the name, what the room is, the piece we play */
@@ -921,8 +920,12 @@ const BLOOM = [[0, 'e3 e4'], [1, 'g4'], [2, 'g3 e4 a4'], [3, 'b4'], [4, 'c3 d4 c
 /* a0 a0 a0: the room steps back and only listens; one a0 brings it back, it says kept, and the
    lesson stands where he left it */
 function rogue(){
-  if (cur !== ROGUE){ go(ROGUE); return; }
+  if (cur !== ROGUE){ S.held = {i: D.i, answers: D.answers.slice(), missed: D.missed}; go(ROGUE); return; }
   clearTimers(); clearTimeout(stillT); expand('listening', 'listening', 1200);
+}
+function night(){
+  if (cur !== NIGHT){ go(NIGHT); return; }
+  clearTimers(); say(null); at(500, () => say('to here · goodnight'));
 }
 function kept(){
   clearTimers(); expand('line', '', 800); say('kept');
@@ -936,8 +939,8 @@ function ring(){
   D.answers = CELL.slice(); D.i = 4;
   setCorner({calls: CELL, cur: 3, answers: CELL.slice(), live: true});
   setKeys({play: [m], press: m});
-  bloom(m, .86, !rm()); play(m, .7, true);
-  if (!rm()) timers.push(setTimeout(() => { release(m); D.i = 0; D.answers = []; setKeys({press: null}); say(pick('phrase')); drillShow(); }, 7650));
+  bloom(m, .86, true); play(m, .7, true);
+  timers.push(setTimeout(() => { release(m); D.i = 0; D.answers = []; setKeys({press: null}); say(pick('phrase')); drillShow(); }, 7650));
 }
 let tri = {m: null, n: 0, t: 0};
 function hearIt(){
@@ -952,7 +955,7 @@ function shape(){
   if (palName !== 'ais') return;
   setZones(true);
   setKeys(Object.assign({}, S.keys, {mac: CELL.slice()}));
-  timers.push(setTimeout(() => setKeys(Object.assign({}, S.keys, {mac: []})), rm() ? 0 : 2600));
+  timers.push(setTimeout(() => setKeys(Object.assign({}, S.keys, {mac: []})), 2600));
 }
 function gesture(m){
   if (m === GEST.hear){ hearIt(); return true; }
@@ -962,7 +965,7 @@ function gesture(m){
     const now = performance.now();
     if (tri.m === m && now - tri.t < 1800) tri.n++; else { tri.m = m; tri.n = 1; }
     tri.t = now;
-    if (tri.n >= 3){ tri.n = 0; if (m === GEST.rogue) rogue(); else go(NIGHT); }
+    if (tri.n >= 3){ tri.n = 0; if (m === GEST.rogue) rogue(); else night(); }
     return true;
   }
   return false;
@@ -970,11 +973,12 @@ function gesture(m){
 $('legend').addEventListener('click', e => {
   const b = e.target.closest('button'); if (!b) return;
   const g = b.dataset.g;
+  if (S.mode === 'here') expand('line', '', 700);
   if (g === 'walk'){ press(M('e3'), .7); return; }
   if ((g === 'hear' || g === 'walk') && !on && !explicitOff) setSnd(true);
   if (g === 'hear') hearIt(); else if (g === 'shape') shape();
   else if (g === 'rogue'){ if (S.mode === 'listening') kept(); else rogue(); }
-  else if (g === 'night') go(NIGHT);
+  else if (g === 'night') night();
   if (S.mode !== 'listening') still();
 });
 function press(m, vel){
@@ -1000,6 +1004,7 @@ function enter(i){
   cur = i; const st = STEPS[i];
   setPalette(st.pal, false);
   stage.classList.toggle('landing', !!st.landing);
+  ['home', 'corner', 'say', 'kb', 'legend', 'nav'].forEach(id => { $(id).inert = !!st.landing; });
   $('num').textContent = i; $('ttl').textContent = st.title; $('line').textContent = st.line;
   $('count').textContent = `${i} / ${STEPS.length - 1}`;
   $('legend').classList.toggle('way', i === WAYIN); $('legend').classList.toggle('hall', st.pal === 'hall');
@@ -1015,6 +1020,10 @@ function go(i){
   t.scrollIntoView({behavior: rm() ? 'auto' : 'smooth', block: 'start'});
 }
 $('next').onclick = () => go(cur === STEPS.length - 1 ? 0 : cur + 1);
+addEventListener('keydown', e => {
+  if ((e.key !== 'Home' && e.key !== 'End') || e.target.closest('.keys')) return;
+  e.preventDefault(); go(e.key === 'Home' ? 0 : STEPS.length - 1);
+});
 $('home').onclick = e => { e.preventDefault(); go(0); };
 $('snd').onclick = () => { setSnd(!on); explicitOff = !on; };
 addEventListener('scroll', () => enter(stepFromScroll()), {passive: true});
